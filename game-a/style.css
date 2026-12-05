@@ -56,6 +56,10 @@ input.txt{background:#0f0c16;border:1px solid #4a3d63;color:var(--text);padding:
 @keyframes drift{to{transform:translate(6%,-4%)}}
 .tokens{position:relative;display:flex;gap:4px;flex-wrap:wrap;justify-content:center;z-index:2;max-width:90%}
 .p{width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:18px;border:2px solid #fff3;box-shadow:0 4px 12px #000a;flex:none}
+.p{overflow:hidden}
+.p img{width:100%;height:100%;object-fit:cover;display:block}
+.char img.face{width:28px;height:28px;border-radius:50%;object-fit:cover;vertical-align:middle}
+.rrow{display:inline-flex;align-items:center;gap:6px}
 .p.me{outline:2px solid var(--gold);outline-offset:2px}
 .p.mini{width:28px;height:28px;font-size:14px}
 .p.stuck{filter:grayscale(.6)}

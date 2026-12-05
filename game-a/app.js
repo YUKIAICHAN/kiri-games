@@ -15,9 +15,51 @@ let token = new URLSearchParams(location.search).has('fresh') ? null : sessionSt
 if (!token) { token = Math.random().toString(36).slice(2) + Date.now().toString(36); sessionStorage.setItem('kk_token', token); }
 
 // ---- UI状態 ----
-const ui = { view: null, error: '', busy: false, deadline: null, selMove: null, selUse: null, planKey: '', joinCode: '' };
+const ui = { view: null, error: '', busy: false, deadline: null, selMove: null, selUse: null, planKey: '', joinCode: '', images: {}, hasFaces: false };
 const params = new URLSearchParams(location.search);
 ui.joinCode = normalizeCode(params.get('room') || '');
+
+// ---- 画像 ----
+// 他の人から届く画像は data:image の base64 だけを受け付ける
+const safeImg = v => typeof v === 'string' && v.length < 200000 && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(v);
+const MAX_UPLOAD = 80000;
+
+// 秘密の鍵入りリンク（#k=…）のときだけ、キャラの顔写真を復号する。
+// 復号した写真はこのブラウザの中だけで使い、ほかの人には送らない。
+const FACES = {};
+const SECRET_KEY = new URLSearchParams(location.hash.slice(1)).get('k');
+const b64bytes = s => { s = s.replace(/-/g, '+').replace(/_/g, '/'); s += '='.repeat((4 - s.length % 4) % 4); return Uint8Array.from(atob(s), c => c.charCodeAt(0)); };
+async function loadFaces() {
+  if (!SECRET_KEY) return;
+  try {
+    const key = await crypto.subtle.importKey('raw', b64bytes(SECRET_KEY), 'AES-GCM', false, ['decrypt']);
+    const enc = await (await fetch('faces.enc', { cache: 'no-store' })).json();
+    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64bytes(enc.iv) }, key, b64bytes(enc.data));
+    const obj = JSON.parse(new TextDecoder().decode(plain));
+    for (const [k, v] of Object.entries(obj)) if (getChar(k) && safeImg(v)) FACES[k] = v;
+    ui.hasFaces = Object.keys(FACES).length > 0;
+  } catch { ui.faceError = true; }
+  render();
+}
+
+// 選んだ画像を正方形に切り抜いて小さくする
+function shrinkImage(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const s = Math.min(img.naturalWidth, img.naturalHeight);
+      const c = document.createElement('canvas'); c.width = c.height = 160;
+      c.getContext('2d').drawImage(img, (img.naturalWidth - s) / 2, (img.naturalHeight - s) / 2, s, s, 0, 0, 160, 160);
+      URL.revokeObjectURL(url);
+      let q = 0.85, data = c.toDataURL('image/jpeg', q);
+      while (data.length > MAX_UPLOAD && q > 0.3) { q -= 0.15; data = c.toDataURL('image/jpeg', q); }
+      resolve(data);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('画像を読み込めませんでした')); };
+    img.src = url;
+  });
+}
 
 // =========================================================
 // ホスト
@@ -49,6 +91,16 @@ function broadcast() {
     else if (p.connId) host.room.send(p.connId, { t: 'view', view: buildView(p.id) });
   }
 }
+// 自分で選んだ画像は変わったときだけ全員に送る（毎回の状態には含めない）
+function broadcastImages() {
+  const images = {};
+  for (const p of host.players) if (p.image) images[p.id] = p.image;
+  for (const p of host.players) {
+    if (p.bot) continue;
+    if (p.id === host.myId) { ui.images = images; render(); }
+    else if (p.connId) host.room.send(p.connId, { t: 'images', images });
+  }
+}
 function freeChar() {
   const used = new Set(host.players.map(p => p.charId));
   return CHARACTERS.find(c => !used.has(c.id))?.id || null;
@@ -68,12 +120,12 @@ async function createRoom(name) {
       const p = host.players.find(p => p.connId === connId);
       if (!p) return;
       p.connId = null;
-      if (!host.game) host.players = host.players.filter(x => x !== p);
+      if (!host.game) { host.players = host.players.filter(x => x !== p); broadcastImages(); }
       broadcast();
     },
   });
   ui.role = 'host';
-  history.replaceState(null, '', '?room=' + host.room.code);
+  history.replaceState(null, '', '?room=' + host.room.code + location.hash);
   broadcast();
 }
 
@@ -90,6 +142,7 @@ function hostOnMessage(connId, msg) {
       host.players.push(p);
     }
     broadcast();
+    broadcastImages();
     return;
   }
   const p = host.players.find(p => p.connId === connId);
@@ -105,6 +158,12 @@ function handleAction(pid, msg) {
       if (host.game || !getChar(msg.charId)) return;
       if (host.players.some(x => x !== p && x.charId === msg.charId)) return;
       p.charId = msg.charId; break;
+    case 'setImage':
+      if (host.game) return;
+      if (msg.data === null) p.image = null;
+      else if (safeImg(msg.data) && msg.data.length <= MAX_UPLOAD) p.image = msg.data;
+      else return;
+      broadcastImages(); return;
     case 'addBot':
       if (!isHost || host.game || host.players.length >= MAX_PLAYERS) return;
       host.players.push({ id: 'p' + host.nextId++, name: BOT_NAMES.find(n => !host.players.some(x => x.name === n)) || 'CPU', charId: freeChar(), bot: true });
@@ -203,13 +262,18 @@ async function joinGame(code, name) {
   client.room = await joinRoom(PREFIX, code, {
     onMessage: msg => {
       if (msg.t === 'view') receiveView(msg.view);
+      else if (msg.t === 'images') {
+        const images = {};
+        for (const [id, v] of Object.entries(msg.images || {})) if (safeImg(v)) images[id] = v;
+        ui.images = images; render();
+      }
       else if (msg.t === 'reject') { ui.error = msg.reason; ui.view = null; client.room.close(); client.room = null; ui.role = null; render(); }
     },
     onClose: () => { ui.error = 'ホストとの接続が切れました。ルームコードで入り直せます。'; ui.view = null; ui.role = null; client.room = null; render(); },
   });
   ui.role = 'client';
   client.room.send({ t: 'hello', token, name });
-  history.replaceState(null, '', '?room=' + code);
+  history.replaceState(null, '', '?room=' + code + location.hash);
 }
 
 function send(msg) {
@@ -242,6 +306,11 @@ function render() {
 
 const charIcon = id => getChar(id)?.icon || '?';
 const charColor = id => getChar(id)?.color || '#555';
+// 駒の中身：自分で選んだ画像 → （鍵入りリンクなら）キャラの顔写真 → キャラのアイコン
+const avatar = (pid, charId) => {
+  const img = ui.images[pid] || FACES[charId];
+  return img ? `<img src="${img}" alt="">` : charIcon(charId);
+};
 const hpStr = hp => `<span class="hp">${'♥'.repeat(Math.max(0, hp))}<span class="lost">${'♥'.repeat(R.MAX_HP - Math.max(0, hp))}</span></span>`;
 
 function renderHome() {
@@ -297,8 +366,21 @@ function renderLobby(v) {
           <div class="code">${esc(v.code)}</div>
           <div class="row sans" style="justify-content:center;margin-top:8px">
             <button class="btn small" id="copy">招待URLをコピー</button>
+            ${SECRET_KEY ? '<button class="btn small" id="copysecret">仲間用URL（顔写真あり）をコピー</button>' : ''}
           </div>
           <div class="sans dim" style="font-size:12px;text-align:center;margin-top:6px;word-break:break-all">${esc(url)}</div>
+          ${SECRET_KEY ? '<div class="sans dim" style="font-size:12px;text-align:center;margin-top:4px">⚠️ 仲間用URLは秘密の6人以外に送らないでください</div>' : ''}
+        </div>
+        <div class="panel">
+          <h3>あなたの駒の画像</h3>
+          <div class="row sans">
+            <div class="p ${me ? 'me' : ''}" style="width:56px;height:56px;font-size:24px;background:${charColor(me?.charId)}">${me ? avatar(me.id, me.charId) : ''}</div>
+            <label class="btn small">画像を選ぶ<input type="file" accept="image/*" id="imgfile" hidden></label>
+            ${ui.images[v.myId] ? '<button class="btn small" id="imgclear">画像を外す</button>' : ''}
+          </div>
+          <div class="sans dim" style="font-size:12px;margin-top:8px">選んだ画像は、このルームにいる人にだけ見えます（どこにも保存されません）。選ばなければ${ui.hasFaces ? 'キャラの顔写真' : 'キャラのアイコン'}になります。</div>
+          ${ui.faceError ? '<div class="err sans" style="font-size:12px">顔写真の鍵が合いませんでした。仲間用URLをもう一度確認してください。</div>' : ''}
+          ${ui.imgError ? `<div class="err sans" style="font-size:12px">${esc(ui.imgError)}</div>` : ''}
         </div>
         <div class="panel">
           <h3>キャラクターを選ぶ（仮の6人）</h3>
@@ -308,7 +390,7 @@ function renderLobby(v) {
               const mine = me && me.charId === c.id;
               const taken = owner && !mine;
               return `<button class="char ${mine ? 'mine' : ''} ${taken ? 'taken' : ''}" data-char="${c.id}" ${taken ? 'disabled' : ''}>
-                <div class="nm">${c.icon} ${esc(c.name)}</div>
+                <div class="nm">${FACES[c.id] ? `<img class="face" src="${FACES[c.id]}" alt="">` : c.icon} ${esc(c.name)}</div>
                 <div class="ds">${esc(c.desc)}</div>
                 ${taken ? `<div class="ds">→ ${esc(owner.name)}</div>` : ''}
               </button>`;
@@ -321,7 +403,7 @@ function renderLobby(v) {
           <h3>参加者 ${v.lobby.players.length} / ${MAX_PLAYERS}</h3>
           ${v.lobby.players.map(p => `
             <div class="player">
-              <div class="p mini ${p.id === v.myId ? 'me' : ''}" style="background:${charColor(p.charId)}">${charIcon(p.charId)}</div>
+              <div class="p mini ${p.id === v.myId ? 'me' : ''}" style="background:${charColor(p.charId)}">${avatar(p.id, p.charId)}</div>
               <span class="nm">${esc(p.name)}${p.id === v.hostId ? ' 👑' : ''}${p.bot ? ' <span class="st">CPU</span>' : ''}${!p.online ? ' <span class="st">切断中</span>' : ''}</span>
               ${isHost && p.bot ? `<button class="btn small" data-rmbot="${p.id}">外す</button>` : ''}
             </div>`).join('')}
@@ -343,6 +425,14 @@ function renderLobby(v) {
   $app.querySelectorAll('[data-rmbot]').forEach(b => b.onclick = () => send({ t: 'removeBot', id: b.dataset.rmbot }));
   const q = id => document.getElementById(id);
   q('copy').onclick = () => navigator.clipboard?.writeText(url).then(() => { q('copy').textContent = 'コピーしました'; });
+  if (q('copysecret')) q('copysecret').onclick = () => navigator.clipboard?.writeText(url + '#k=' + SECRET_KEY).then(() => { q('copysecret').textContent = 'コピーしました'; });
+  q('imgfile').onchange = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    ui.imgError = '';
+    try { send({ t: 'setImage', data: await shrinkImage(f) }); }
+    catch (err) { ui.imgError = err.message; render(); }
+  };
+  if (q('imgclear')) q('imgclear').onclick = () => send({ t: 'setImage', data: null });
   if (isHost) {
     q('addbot').onclick = () => send({ t: 'addBot' });
     q('maxturn').onchange = e => send({ t: 'maxTurn', value: e.target.value });
@@ -383,7 +473,7 @@ function renderGame(v) {
     cells.push(`<div class="${cls.join(' ')}" ${movable ? `data-cell="${i}"` : ''}>
       <span class="name">${esc(R.CELL_NAMES[i])}</span><div class="mist"></div>
       ${g.monster.cell === i ? MONSTER_SVG : ''}
-      <div class="tokens">${ps.map(p => `<div class="p ${p.id === v.myId ? 'me' : ''} ${p.stuck ? 'stuck' : ''}" title="${esc(p.name)}" style="background:${charColor(p.charId)}">${charIcon(p.charId)}</div>`).join('')}</div>
+      <div class="tokens">${ps.map(p => `<div class="p ${p.id === v.myId ? 'me' : ''} ${p.stuck ? 'stuck' : ''}" title="${esc(p.name)}" style="background:${charColor(p.charId)}">${avatar(p.id, p.charId)}</div>`).join('')}</div>
       ${ground.length ? `<div class="item" title="${esc(ground.map(x => R.ITEMS[x.type].name).join('、'))}">${ground.map(x => R.ITEMS[x.type].icon).join('')}</div>` : ''}
       ${traps.length ? `<div class="trap" title="あなたの罠">${traps.map(x => R.ITEMS[x.type].icon).join('')}</div>` : ''}
       ${g.monster.steps.includes(i) ? `<div class="steps">${i === g.monster.cell ? '…唸り声がする' : '▼ 足音が聞こえる…'}</div>` : ''}
@@ -406,7 +496,7 @@ function renderGame(v) {
           <h3>生存者</h3>
           ${g.players.map(p => `
             <div class="player ${p.alive ? '' : 'out'}">
-              <div class="p mini ${p.id === v.myId ? 'me' : ''}" style="background:${charColor(p.charId)}">${charIcon(p.charId)}</div>
+              <div class="p mini ${p.id === v.myId ? 'me' : ''}" style="background:${charColor(p.charId)}">${avatar(p.id, p.charId)}</div>
               <span class="nm">${esc(p.name)}<br><span class="st">${esc(getChar(p.charId)?.name || '')}・道具${p.itemCount}${p.stuck ? '・拘束中' : ''}${!p.alive ? '・脱落' : g.phase === 'plan' && p.planned ? '・決定済' : ''}</span></span>
               ${hpStr(p.hp)}
             </div>`).join('')}
@@ -454,9 +544,9 @@ function renderAction(v, g, me, byId, isHost) {
     if (mine) {
       const opp = mine.kind === 'monster'
         ? `<div style="font-size:42px;filter:drop-shadow(0 0 10px #ff2b45)">👹</div>`
-        : mine.ids.filter(id => id !== v.myId).map(id => `<div class="p" style="background:${charColor(byId(id).charId)}" title="${esc(byId(id).name)}">${charIcon(byId(id).charId)}</div>`).join('');
+        : mine.ids.filter(id => id !== v.myId).map(id => `<div class="p" style="background:${charColor(byId(id).charId)}" title="${esc(byId(id).name)}">${avatar(id, byId(id).charId)}</div>`).join('');
       html += `<div class="stage">
-        <div class="p me" style="background:${charColor(me.charId)};width:52px;height:52px;font-size:24px">${charIcon(me.charId)}</div>
+        <div class="p me" style="background:${charColor(me.charId)};width:52px;height:52px;font-size:24px">${avatar(me.id, me.charId)}</div>
         <div class="vs">VS</div>${opp}
         <div class="rps">${Object.entries(R.HANDS).map(([k, ic]) => `<button data-hand="${k}" class="${g.myHand === k ? 'sel' : ''}" ${g.myHand ? 'disabled' : ''}>${ic}</button>`).join('')}</div>
       </div>
@@ -473,8 +563,8 @@ function renderAction(v, g, me, byId, isHost) {
       html += `<div class="winner">${ws.length ? `🏆 ${ws.map(p => esc(p.name)).join('・')} の勝ち！` : '👹 誰も生き残らなかった…怪物の勝ち'}</div>`;
     }
     for (const r of g.results) {
-      if (r.kind === 'monster') html += `<div class="stage" style="margin-bottom:8px">👹 ${R.HANDS[r.monsterHand]} ${r.rows.map(x => `<span>${charIcon(byId(x.id).charId)} ${esc(byId(x.id).name)} ${R.HANDS[x.hand]} <b>${{ win: '勝ち', draw: 'あいこ', lose: '負け' }[x.result]}</b>（-${x.dmg}）</span>`).join(' ')}</div>`;
-      else html += `<div class="stage" style="margin-bottom:8px">${r.rows.map(x => `<span>${charIcon(byId(x.id).charId)} ${esc(byId(x.id).name)} ${R.HANDS[x.hand]} <b>${{ win: '勝ち', draw: 'あいこ', lose: '負け' }[x.result]}</b></span>`).join(' ')}</div>`;
+      if (r.kind === 'monster') html += `<div class="stage" style="margin-bottom:8px">👹 ${R.HANDS[r.monsterHand]} ${r.rows.map(x => `<span class="rrow"><span class="p mini" style="background:${charColor(byId(x.id).charId)}">${avatar(x.id, byId(x.id).charId)}</span> ${esc(byId(x.id).name)} ${R.HANDS[x.hand]} <b>${{ win: '勝ち', draw: 'あいこ', lose: '負け' }[x.result]}</b>（-${x.dmg}）</span>`).join(' ')}</div>`;
+      else html += `<div class="stage" style="margin-bottom:8px">${r.rows.map(x => `<span class="rrow"><span class="p mini" style="background:${charColor(byId(x.id).charId)}">${avatar(x.id, byId(x.id).charId)}</span> ${esc(byId(x.id).name)} ${R.HANDS[x.hand]} <b>${{ win: '勝ち', draw: 'あいこ', lose: '負け' }[x.result]}</b></span>`).join(' ')}</div>`;
     }
     html += `<div class="events">${(g.events || []).map(e => `<div>${esc(e)}</div>`).join('') || '<div>静かなターンだった…</div>'}</div>`;
     if (g.phase === 'end') html += isHost ? '<div class="row" style="justify-content:center;margin-top:14px"><button class="btn primary" id="tolobby">ロビーに戻る</button></div>' : '<div class="dim" style="text-align:center;margin-top:12px">ホストがロビーに戻すのを待っています</div>';
@@ -490,6 +580,7 @@ function tick() {
 setInterval(tick, 250);
 
 // テスト用：コンソールから状態を見られるように
-window.__kk = { host, ui, R };
+window.__kk = { host, ui, R, FACES, send };
 
 render();
+loadFaces();
