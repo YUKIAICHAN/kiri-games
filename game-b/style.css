@@ -28,3 +28,9 @@
 .t-bad{color:#ff9aa9}
 .t-good{color:#b6f0c8}
 .events .t-bad::before,.events .t-good::before{color:inherit}
+.mapb .c.can.k-pick{background:#2a1f3f;border-color:#b48cff}
+.mapb .c .marks{position:absolute;top:2px;right:3px;font-size:12px;z-index:4}
+.mapb .c .marks .pnum{display:inline-block;background:var(--gold);color:#1a1426;border-radius:50%;width:16px;height:16px;font-size:11px;text-align:center;line-height:16px;font-family:system-ui,sans-serif}
+.mapb .c .tokens.seen{opacity:.6}
+.mini-monster{font-size:22px;filter:drop-shadow(0 0 6px #ff2b45)}
+.mini-monster.mini{font-size:16px}

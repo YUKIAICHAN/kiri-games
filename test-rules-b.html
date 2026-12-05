@@ -4,9 +4,9 @@
 <script type="module">
 import * as R from './game-b/rules.js';
 const out = [];
-let errors = 0, games = 0, turns = 0, roars = 0, timeouts = 0, enemyKilled = 0, ended0 = 0;
+let mj = 0, errors = 0, games = 0, turns = 0, roars = 0, timeouts = 0, enemyKilled = 0, ended0 = 0;
 const texts = {}; const winCounts = {}; const winChar = {}; const playChar = {};
-const tag = t => t.replace(/[0-9０-９]+/g, '#').replace(/（.*?）/g, '').slice(0, 14);
+const tag = t => t.replace(/[0-9０-９]+/g, '#').replace(/（.*?）/g, '').replace(/P#/g,'P').slice(0, 12);
 try {
   for (let n = 0; n < 500; n++) {
     const count = 3 + (n % 4);
@@ -22,6 +22,11 @@ try {
         for (const id of R.needAct(s)) { const p = s.players.find(x => x.id === id); const a = R.botAct(s, p); if (!R.submitAct(s, id, a)) throw new Error('bot act rejected ' + JSON.stringify(a)); }
         if (R.needAct(s).length) throw new Error('needAct left');
         R.resolveActs(s);
+        if (s.phase === 'mjanken') {
+          mj++;
+          for (const id of R.needHand(s)) if (!R.submitHand(s, id, R.randomHand())) throw new Error('hand rejected');
+          R.resolveHands(s);
+        }
       }
       if (s.phase !== 'result') throw new Error('phase ' + s.phase);
       for (const p of s.players) {
@@ -32,8 +37,9 @@ try {
         if (p.items.length > R.MAX_ITEMS) throw new Error('items');
         if (p.cell < 0 || p.cell >= R.CELLS) throw new Error('bad cell');
         const v = R.viewFor(s, p.id);
-        for (const q of v.players) if (q.id !== p.id && q.cell != null && (q.cell !== p.cell || !p.alive)) throw new Error('leak player pos');
-        if (v.enemy.cell != null && v.enemy.cell !== p.cell) throw new Error('leak enemy');
+        for (const q of v.players) if (q.id !== p.id && q.cell != null) throw new Error('leak player pos');
+        if (v.enemy.cell != null) throw new Error('leak enemy');
+        for (const h of v.here) if (R.unitsHere(s, p).indexOf(h.target) < 0) throw new Error('bad here');
         JSON.stringify(v);
       }
       R.nextTurn(s);
@@ -48,7 +54,7 @@ try {
   const s = R.createGame([{ id: 'a', name: 'A', charId: 'c4' }, { id: 'b', name: 'B', charId: 'c1' }, { id: 'c', name: 'C', charId: 'c2' }]);
   out.push('c4 kinds: ' + [...new Set(R.movesFor(s, s.players[0]).map(m => m.kind))].join(',') + ' / c1 kinds: ' + [...new Set(R.movesFor(s, s.players[1]).map(m => m.kind))].join(','));
 } catch (e) { errors++; out.push('ERROR ' + e.stack); }
-out.push(`games=${games} errors=${errors} avgTurns=${(turns/games).toFixed(1)} roars=${roars} timeouts=${timeouts} enemyKilled=${enemyKilled} winners=${JSON.stringify(winCounts)}`);
+out.push(`games=${games} errors=${errors} avgTurns=${(turns/games).toFixed(1)} roars=${roars} timeouts=${timeouts} enemyKilled=${enemyKilled} winners=${JSON.stringify(winCounts)} monsterJanken=${mj}`);
 out.push('winRate ' + Object.keys(playChar).sort().map(c => c + ':' + Math.round(100 * (winChar[c] || 0) / playChar[c]) + '%').join(' '));
 out.push(Object.entries(texts).sort((a, b) => b[1] - a[1]).map(([k, v]) => k + '=' + v).join(' | '));
 document.getElementById('out').textContent = out.join(String.fromCharCode(10));

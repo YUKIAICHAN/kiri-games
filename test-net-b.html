@@ -7,6 +7,7 @@
 <iframe id="b" src="game-b/?fresh=1"></iframe>
 <script>
 const log = [];
+window.addEventListener('load', () => { for (const id of ['a','b']) document.getElementById(id).contentWindow.addEventListener('error', e => { log.push('JSERR ' + id + ' ' + e.message); out(); }); });
 let sent = 0;
 const out = () => { document.getElementById('out').textContent = log.join('\n'); while (sent < log.length) fetch('/__report?' + encodeURIComponent(log[sent++])).catch(() => {}); };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -36,24 +37,31 @@ function setVal(w, sel, v) { const el = q(w, sel); el.value = v; el.dispatchEven
     log.push('game started on guest; guest kinds=' + [...new Set(B().__kb.ui.view.game.me.moves.map(m => m.kind))].join(',')); out();
     let lastKey = '', leaks = 0; const acts = {};
     const t0 = Date.now();
-    while (Date.now() - t0 < 150000) {
+    while (Date.now() - t0 < 230000) {
       for (const w of [A(), B()]) {
         const g = w.__kb.ui.view?.game; if (!g) continue;
         if (g.phase === 'plan' && g.me.alive && !g.me.resting && !g.me.plan && q(w, '#decide')) {
           const cs = qa(w, '[data-to]'); const c = cs[Math.floor(Math.random() * cs.length)]; if (c) c.click();
           q(w, '#decide').click();
         }
-        if (g.phase === 'act' && g.me.alive && !g.me.resting && !g.me.act) {
-          const bs = qa(w, '[data-act]:not([disabled])'); const bt = bs[Math.floor(Math.random() * bs.length)]; if (bt) { bt.click(); acts[bt.dataset.act] = (acts[bt.dataset.act] || 0) + 1; }
+        if (g.phase === 'act' && g.me.alive && !g.me.resting && !g.me.caught && !g.me.act) {
+          const pk = qa(w, '[data-pick]'); const un = qa(w, '[data-unit]');
+          if (pk.length) { pk[Math.floor(Math.random() * pk.length)].click(); acts.pick = (acts.pick || 0) + 1; }
+          else if (un.length) { un[0].click(); acts.unit = (acts.unit || 0) + 1; }
+          else {
+            const bs = qa(w, '[data-act]:not([disabled])'); const bt = bs[Math.floor(Math.random() * bs.length)];
+            if (bt) { bt.click(); const k = bt.dataset.act + (bt.dataset.index ? ':' + g.me.items[bt.dataset.index] : ''); acts[k] = (acts[k] || 0) + 1; }
+          }
         }
-        if (g.phase !== 'end') for (const p of g.players) if (p.id !== w.__kb.ui.view.myId && p.cell != null && p.cell !== g.me.cell) leaks++;
-        if (g.phase !== 'end' && g.enemy.cell != null && g.enemy.cell !== g.me.cell) leaks++;
+        if (g.phase === 'mjanken' && g.me.victim && !g.me.hand) { const h = q(w, '[data-hand]:not([disabled])'); if (h) { h.click(); acts.hand = (acts.hand || 0) + 1; } }
+        if (g.phase !== 'end') for (const p of g.players) if (p.id !== w.__kb.ui.view.myId && p.cell != null) leaks++;
+        if (g.phase !== 'end' && g.enemy.cell != null) leaks++;
       }
       const ga = A().__kb.ui.view.game, gb = B().__kb.ui.view.game;
       const key = ga.turn + ga.phase;
       if (key !== lastKey) { lastKey = key; log.push(`T${ga.turn} host=${ga.phase} guest=${gb.turn}/${gb.phase} hp=${ga.players.map(p=>p.hp).join(',')} enemy=${ga.enemy.hp} roar=${!!ga.roar} res=${gb.me.results.map(r=>r.text).join(' / ')}`); out(); }
       if (ga.phase === 'end') { log.push('END winners=' + ga.winners.join(',') + ' guestSeesAllAtEnd=' + gb.players.every(p => p.cell != null)); break; }
-      if (ga.turn >= 6) break;
+      if (ga.turn >= 8) break;
       await sleep(300);
     }
     log.push('leaks=' + leaks + ' acts=' + JSON.stringify(acts));

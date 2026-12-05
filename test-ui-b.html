@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>ui test b</title></head>
+<body><pre id="out">running</pre>
+<iframe id="a" src="game-b/?fresh=1" style="width:1100px;height:900px"></iframe>
+<script>
+const log = [];
+const out = () => { document.getElementById('out').textContent = log.join('\n'); fetch('/__report?' + encodeURIComponent(log.join(' | '))).catch(() => {}); };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function until(fn, ms = 15000) { const t = Date.now(); while (Date.now() - t < ms) { try { const v = fn(); if (v) return v; } catch {} await sleep(150); } throw new Error('timeout'); }
+const W = () => document.getElementById('a').contentWindow;
+const q = s => W().document.querySelector(s), qa = s => [...W().document.querySelectorAll(s)];
+(async () => {
+  try {
+    await until(() => q('#create'));
+    W().addEventListener('error', e => { log.push('JSERR ' + e.message); out(); });
+    const n = q('#name'); n.value = 'ホスト'; q('#create').click();
+    await until(() => W().__kb.ui.view?.code);
+    q('#addbot').click(); await sleep(200); q('#addbot').click(); await sleep(200);
+    q('#start').click();
+    await until(() => W().__kb.ui.view?.game?.phase === 'plan');
+    const kb = W().__kb, g = kb.host.game, me = g.players[0];
+    const tests = [['cracker', 1], ['fourCircle', 5], ['hammer', 1], ['illusion', 'unit'], ['potion', 0]];
+    for (const [type, need] of tests) {
+      clearTimeout(kb.host.timer);
+      if (g.phase !== 'plan') { for (const p of g.players) if (p.alive && !p.act) p.act = { type: 'defend' }; if (g.phase === 'act') kb.R.resolveActs(g); if (g.phase === 'mjanken') kb.R.resolveHands(g); kb.R.nextTurn(g); }
+      if (g.phase === 'end' || !me.alive) { log.push('ended early'); break; }
+      for (const p of g.players) { p.resting = false; p.plan = { kind: 'stay', to: p.cell, dir: null, steps: 0 }; }
+      kb.R.resolvePlans(g);
+      clearTimeout(kb.host.timer);
+      me.items = [type]; me.act = null; me.caught = false;
+      kb.broadcast();
+      await sleep(150);
+      q('[data-act="item"]').click();
+      await sleep(100);
+      if (need === 'unit') q('[data-unit]').click();
+      else for (let i = 0; i < need; i++) { const cs = qa('[data-pick]').filter(c => !(kb.ui.pick?.picks || []).includes(Number(c.dataset.pick))); cs[0].click(); await sleep(50); }
+      await sleep(200);
+      log.push(type + ' -> ' + JSON.stringify(me.act && { item: me.act.item, cells: me.act.cells, unit: me.act.unit }));
+      out();
+    }
+    log.push('DONE');
+  } catch (e) { log.push('FAIL ' + e.message); }
+  out();
+})();
+</script></body></html>
