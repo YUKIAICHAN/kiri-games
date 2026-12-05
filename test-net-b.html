@@ -35,9 +35,9 @@ function setVal(w, sel, v) { const el = q(w, sel); el.value = v; el.dispatchEven
     q(A(), '#start').click();
     await until(() => B().__kb.ui.view?.screen === 'game');
     log.push('game started on guest; guest kinds=' + [...new Set(B().__kb.ui.view.game.me.moves.map(m => m.kind))].join(',')); out();
-    let lastKey = '', leaks = 0; const acts = {};
+    let lastKey = '', leaks = 0, seenReplay = 0; const acts = {};
     const t0 = Date.now();
-    while (Date.now() - t0 < 230000) {
+    while (Date.now() - t0 < 280000) {
       for (const w of [A(), B()]) {
         const g = w.__kb.ui.view?.game; if (!g) continue;
         if (g.phase === 'plan' && g.me.alive && !g.me.resting && !g.me.plan && q(w, '#decide')) {
@@ -53,6 +53,9 @@ function setVal(w, sel, v) { const el = q(w, sel); el.value = v; el.dispatchEven
             if (bt) { bt.click(); const k = bt.dataset.act + (bt.dataset.index ? ':' + g.me.items[bt.dataset.index] : ''); acts[k] = (acts[k] || 0) + 1; }
           }
         }
+        if (g.phase === 'duel' && g.me.needRoll) { const c = q(w, '[data-charm]'); if (c) { c.click(); acts.charm = (acts.charm || 0) + 1; } else if (q(w, '#die') && !w.__kb.ui.rolling) { q(w, '#die').click(); acts.roll = (acts.roll || 0) + 1; } }
+        if (g.phase === 'plan' && q(w, '[data-vision]') && !g.me.plan) { q(w, '[data-vision]').click(); acts.vision = (acts.vision || 0) + 1; }
+        if (g.phase === 'replay') seenReplay++;
         if (g.phase === 'mjanken' && g.me.victim && !g.me.hand) { const h = q(w, '[data-hand]:not([disabled])'); if (h) { h.click(); acts.hand = (acts.hand || 0) + 1; } }
         if (g.phase !== 'end') for (const p of g.players) if (p.id !== w.__kb.ui.view.myId && p.cell != null) leaks++;
         if (g.phase !== 'end' && g.enemy.cell != null) leaks++;
@@ -61,10 +64,10 @@ function setVal(w, sel, v) { const el = q(w, sel); el.value = v; el.dispatchEven
       const key = ga.turn + ga.phase;
       if (key !== lastKey) { lastKey = key; log.push(`T${ga.turn} host=${ga.phase} guest=${gb.turn}/${gb.phase} hp=${ga.players.map(p=>p.hp).join(',')} enemy=${ga.enemy.hp} roar=${!!ga.roar} res=${gb.me.results.map(r=>r.text).join(' / ')}`); out(); }
       if (ga.phase === 'end') { log.push('END winners=' + ga.winners.join(',') + ' guestSeesAllAtEnd=' + gb.players.every(p => p.cell != null)); break; }
-      if (ga.turn >= 8) break;
+      if (ga.turn >= 10) break;
       await sleep(300);
     }
-    log.push('leaks=' + leaks + ' acts=' + JSON.stringify(acts));
+    log.push('leaks=' + leaks + ' replayTicks=' + seenReplay + ' acts=' + JSON.stringify(acts));
     log.push('RESULT OK');
   } catch (e) { log.push('FAIL ' + e.message); }
   out();

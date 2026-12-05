@@ -15,14 +15,31 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await sleep(100);
   const g = kb.host.game, me = g.players[0];
   clearTimeout(kb.host.timer);
-  for (const p of g.players) { p.resting = false; p.plan = { kind: 'stay', to: p.cell, dir: null, steps: 0 }; }
-  g.players[1].cell = me.cell; g.enemy.cell = me.cell;
-  kb.R.resolvePlans(g); clearTimeout(kb.host.timer);
-  me.items = ['potion', 'cracker', 'charm', 'illusion'];
-  me.results = [{ text: '霧の中で霧の徘徊者に行く手をふさがれた！', tone: 'bad' }];
+  for (const p of g.players) p.bot = false; // CPUを止める
+  me.items = ['potion', 'cracker', 'charm', 'thunder', 'fireball', 'bat', 'excalibur', 'randCircle', 'doll', 'clairvoyance'];
   const mode = location.hash.slice(1);
-  if (mode === 'pick') { kb.broadcast(); await sleep(50); W().document.querySelectorAll('[data-act="item"]')[1].click(); }
-  else if (mode === 'plan') { g.phase = 'plan'; for (const p of g.players) p.plan = null; me.dashLeft = 2; g.roar = { region: [0,1,2,6,7,8,12,13,14], die: 3, resting: ['p2'] }; kb.broadcast(); }
-  else kb.broadcast();
+  if (mode === 'plan') {
+    g.roar = { region: [0,1,2,6,7,8,12,13,14], die: 3, resting: ['p2'] };
+    kb.R.useVision(g, 'p0', 'clairvoyance');
+  } else if (mode === 'act' || mode === 'pick') {
+    for (const p of g.players) { p.resting = false; p.plan = { kind: 'stay', to: p.cell, dir: null, steps: 0 }; }
+    g.players[1].cell = me.cell;
+    kb.R.resolvePlans(g);
+  } else if (mode === 'duel') {
+    for (const p of g.players) { p.resting = false; p.plan = { kind: 'stay', to: p.cell, dir: null, steps: 0 }; }
+    g.players[1].cell = me.cell;
+    kb.R.resolvePlans(g);
+    for (const p of g.players) p.act = { type: 'defend' };
+    me.act = { type: 'attack', target: 'p1' };
+    kb.R.resolveActs(g);
+  } else if (mode === 'replay') {
+    g.phase = 'replay';
+    g.battles = [{ kind: 'pvp', ids: ['p0', 'p1'], rolls: [5, 2], loser: 'p1', dmg: 4 }, { kind: 'monster', ids: ['p2', 'enemy'], ph: 'rock', mh: 'paper', res: 'lose', dmg: 12 }, { kind: 'canceled', ids: ['p3', 'p1'] }];
+    g.magicFx = [{ icon: '⚡', cells: [7, 8, 9, 10, 11] }, { icon: '🔥', cells: [20] }];
+  }
+  clearTimeout(kb.host.timer);
+  kb.broadcast();
+  await sleep(50);
+  if (mode === 'pick') { W().document.querySelectorAll('[data-act="item"]')[2].click(); await sleep(30); }
 })();
 </script></body></html>

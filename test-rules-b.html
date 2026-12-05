@@ -3,12 +3,17 @@
 <body><pre id="out">running</pre>
 <script type="module">
 import * as R from './game-b/rules.js';
+const DBG = true;
+const rep = m => { if (!DBG) return; const x = new XMLHttpRequest(); x.open('GET', '/__dbg?' + encodeURIComponent(m), false); try { x.send(); } catch {} };
 const out = [];
-let mj = 0, errors = 0, games = 0, turns = 0, roars = 0, timeouts = 0, enemyKilled = 0, ended0 = 0;
+let duels = 0, replays = 0; const battleKinds = {}; let mj = 0, errors = 0, games = 0, turns = 0, roars = 0, timeouts = 0, enemyKilled = 0, ended0 = 0;
 const texts = {}; const winCounts = {}; const winChar = {}; const playChar = {};
 const tag = t => t.replace(/[0-9０-９]+/g, '#').replace(/（.*?）/g, '').replace(/P#/g,'P').slice(0, 12);
 try {
-  for (let n = 0; n < 500; n++) {
+  const N = Number(new URLSearchParams(location.search).get("n") || 500);
+  for (let n = 0; n < N; n++) {
+    await new Promise(r => setTimeout(r, 0));
+    if (n % 10 === 0) rep('game ' + n);
     const count = 3 + (n % 4);
     const chars = ['c1','c2','c3','c4','c5','c6'];
     const s = R.createGame(Array.from({ length: count }, (_, i) => ({ id: 'p' + i, name: 'P' + i, charId: chars[(i + n) % 6], bot: true })), { maxTurn: 25 });
@@ -16,18 +21,24 @@ try {
     let guard = 0;
     while (s.phase !== 'end' && guard++ < 100) {
       if (s.roar) roars++;
-      for (const id of R.needPlan(s)) { const p = s.players.find(x => x.id === id); if (!R.submitPlan(s, id, R.botPlan(s, p))) throw new Error('bot plan rejected'); }
+      for (const id of R.needPlan(s)) { const p = s.players.find(x => x.id === id); R.botVision(s, p); if (!R.submitPlan(s, id, R.botPlan(s, p))) throw new Error('bot plan rejected'); }
       R.resolvePlans(s);
       if (s.phase === 'act') {
         for (const id of R.needAct(s)) { const p = s.players.find(x => x.id === id); const a = R.botAct(s, p); if (!R.submitAct(s, id, a)) throw new Error('bot act rejected ' + JSON.stringify(a)); }
         if (R.needAct(s).length) throw new Error('needAct left');
         R.resolveActs(s);
+        if (s.phase === 'duel') {
+          duels++;
+          for (const id of R.needRoll(s)) if (!R.submitRoll(s, id, Math.random() < 0.5)) throw new Error('roll rejected');
+          R.resolveDuels(s);
+        }
         if (s.phase === 'mjanken') {
           mj++;
           for (const id of R.needHand(s)) if (!R.submitHand(s, id, R.randomHand())) throw new Error('hand rejected');
           R.resolveHands(s);
         }
       }
+      if (s.phase === 'replay') { replays++; for (const b of s.battles) battleKinds[b.kind] = (battleKinds[b.kind] || 0) + 1; R.endReplay(s); }
       if (s.phase !== 'result') throw new Error('phase ' + s.phase);
       for (const p of s.players) {
         for (const r of p.results) texts[tag(r.text)] = (texts[tag(r.text)] || 0) + 1;
@@ -35,6 +46,7 @@ try {
         if (p.alive && p.hp <= 0) throw new Error('alive 0hp');
         if (p.dashLeft < 0) throw new Error('dash<0');
         if (p.items.length > R.MAX_ITEMS) throw new Error('items');
+        if (p.weapon < 0) throw new Error('weapon');
         if (p.cell < 0 || p.cell >= R.CELLS) throw new Error('bad cell');
         const v = R.viewFor(s, p.id);
         for (const q of v.players) if (q.id !== p.id && q.cell != null) throw new Error('leak player pos');
@@ -54,9 +66,10 @@ try {
   const s = R.createGame([{ id: 'a', name: 'A', charId: 'c4' }, { id: 'b', name: 'B', charId: 'c1' }, { id: 'c', name: 'C', charId: 'c2' }]);
   out.push('c4 kinds: ' + [...new Set(R.movesFor(s, s.players[0]).map(m => m.kind))].join(',') + ' / c1 kinds: ' + [...new Set(R.movesFor(s, s.players[1]).map(m => m.kind))].join(','));
 } catch (e) { errors++; out.push('ERROR ' + e.stack); }
-out.push(`games=${games} errors=${errors} avgTurns=${(turns/games).toFixed(1)} roars=${roars} timeouts=${timeouts} enemyKilled=${enemyKilled} winners=${JSON.stringify(winCounts)} monsterJanken=${mj}`);
+out.push(`games=${games} errors=${errors} avgTurns=${(turns/games).toFixed(1)} roars=${roars} timeouts=${timeouts} enemyKilled=${enemyKilled} winners=${JSON.stringify(winCounts)} monsterJanken=${mj} duels=${duels} replays=${replays} kinds=${JSON.stringify(battleKinds)}`);
 out.push('winRate ' + Object.keys(playChar).sort().map(c => c + ':' + Math.round(100 * (winChar[c] || 0) / playChar[c]) + '%').join(' '));
 out.push(Object.entries(texts).sort((a, b) => b[1] - a[1]).map(([k, v]) => k + '=' + v).join(' | '));
-document.getElementById('out').textContent = out.join(String.fromCharCode(10));
+for (const line of out) for (let i = 0; i < line.length; i += 1500) rep('OUT ' + line.slice(i, i + 1500));
+document.getElementById('out').textContent = 'finished errors=' + errors;
 document.title = 'done';
 </script></body></html>
