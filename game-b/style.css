@@ -99,3 +99,61 @@ input.txt{background:#0a0f26;border-color:#3a4a85}
 @keyframes rin{from{opacity:0;transform:translateY(10px) scale(.96)}to{opacity:1;transform:none}}
 .rwho{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;margin-bottom:6px}
 .rdice{font-size:40px;line-height:1.2}
+
+/* ゲーム画面：上のHUD・今やること・下のドック */
+.hud{display:flex;gap:14px;align-items:center;flex-wrap:wrap;background:#0b1130cc;border:1px solid #3a4a85;border-radius:12px;padding:8px 14px;margin-bottom:10px;font-size:14px}
+.hud b{color:var(--gold);font-size:17px}
+.hud .hp{font-size:18px;color:#ff9db1}
+.hud .hp b{color:#ffd1dc;font-size:22px}
+.hud .hp.low{animation:lowhp 1s ease-in-out infinite alternate}
+@keyframes lowhp{to{text-shadow:0 0 14px #ff4d6d}}
+.hud .room{margin-left:auto;font-size:11px}
+.now{position:relative;display:flex;align-items:center;gap:12px;border-radius:14px;padding:12px 16px 16px;margin-bottom:10px;border:2px solid #3a4a85;background:#10173a;overflow:hidden}
+.now.go{border-color:var(--gold);background:linear-gradient(90deg,#4a3410,#1b1f4a);box-shadow:0 0 24px #f3c86a55;animation:nowpulse 1.6s ease-in-out infinite alternate}
+@keyframes nowpulse{to{box-shadow:0 0 36px #f3c86a99}}
+.now.wait{opacity:.85}
+.now.end{border-color:var(--gold)}
+.nowic{font-size:40px;line-height:1;flex:none}
+.nowtx{flex:1;min-width:0}
+.nowt{font-size:20px;font-weight:bold;color:#fff3d1}
+.nows{font-size:13px;color:var(--dim);margin-top:2px}
+.nowsec{font-size:22px;font-weight:bold;color:#bff3ff;flex:none}
+.nowsec.hurry{color:#ff8fa8}
+.tbar{position:absolute;left:0;right:0;bottom:0;height:5px;background:#ffffff14}
+.tbar i{display:block;height:100%;background:linear-gradient(90deg,#7df9ff,#f3c86a);transition:width .25s linear}
+.tbar i.hurry{background:#ff4d6d}
+.side .sheetbar{display:none}
+.dock{display:none}
+.action .btn{min-height:42px}
+
+@media (max-width:860px){
+  .wrap{padding:8px 8px 84px}
+  .gtitle{display:none}
+  .gpanel{padding:10px}
+  .mapb{gap:3px}
+  .mapb .c{border-radius:7px}
+  .mapb .c .p{width:24px;height:24px;font-size:13px}
+  .mapb .c .terrain{font-size:18px}
+  .nowt{font-size:18px}
+  .nowic{font-size:34px}
+  .action .btn{min-height:48px;font-size:15px}
+  .side{display:none}
+  .side.open{display:block;position:fixed;left:0;right:0;bottom:64px;max-height:68vh;overflow:auto;z-index:40;background:#0b1029f4;border-top:2px solid var(--gold);border-radius:18px 18px 0 0;padding:10px 10px 4px;box-shadow:0 -10px 40px #000a;animation:sheetin .2s ease}
+  @keyframes sheetin{from{transform:translateY(30px);opacity:0}}
+  .side.open .panel{display:none}
+  .side.open[data-open="bag"] .panel[data-drawer="bag"],.side.open[data-open="people"] .panel[data-drawer="people"],
+  .side.open[data-open="monster"] .panel[data-drawer="monster"],.side.open[data-open="log"] .panel[data-drawer="log"]{display:block}
+  .side.open .sheetbar{display:flex;justify-content:space-between;margin-bottom:6px}
+  .side.open .log{max-height:none}
+  .dock{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:45;background:#0b1029f8;border-top:1px solid #3a4a85;padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
+  .dock button{flex:1;position:relative;background:none;border:none;color:var(--dim);font-size:11px;display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px;border-radius:10px;font-family:inherit}
+  .dock button.on{color:#fff3d1;background:#24306a}
+  .dock .dic{font-size:22px}
+  .dock .dn{position:absolute;top:0;right:calc(50% - 22px);background:var(--gold);color:#1a1426;border-radius:999px;font-size:10px;padding:0 5px}
+}
+.gl{grid-template-columns:minmax(0,1fr) 310px}
+.gmain{min-width:0}
+@media (max-width:860px){.gl{grid-template-columns:minmax(0,1fr)}}
+.mapb{grid-template-rows:repeat(5,1fr)}
+.gpanel.focus{display:flex;flex-direction:column}.gpanel.focus .action{order:-1;margin:0 0 12px}
+.gpanel.focus .mapb{width:100%}

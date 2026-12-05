@@ -338,6 +338,7 @@ function receiveView(view) {
   ui.deadline = view.remain != null ? Date.now() + view.remain : null;
   const g = view.game;
   const key = g ? `${g.turn}-${g.phase}` : '';
+  if (key !== ui.planKey) { ui.dlTotal = view.remain || null; }
   if (key !== ui.planKey) { ui.planKey = key; ui.sel = g?.me?.plan || null; ui.hand = null; ui.pick = null; ui.hover = null; ui.charmChoice = null; ui.rolling = false; }
   render();
 }
@@ -595,13 +596,26 @@ function renderGame(v) {
   const groups = {};
   (me?.items || []).forEach(t => { const c = R.ITEMS[t].cat; (groups[c] = groups[c] || []).push(t); });
 
+  const alive = g.players.filter(p => p.alive).length;
+  const now = nowBanner(g, me, v);
+  const dock = [['bag', '🎒', '持ち物', me ? me.items.length : 0], ['people', '👥', '生存者', alive], ['monster', '👹', '怪物', ''], ['log', '📜', '記録', '']];
   $app.innerHTML = `
-    <h1>✦ ${TITLE} ✦</h1>
-    <div class="layout">
-      <div>
-        <div class="panel">
-          <div class="turn"><span>ターン <b>${g.turn}</b> / ${g.maxTurn}　<span class="dim sans" style="font-size:12px">ルーム ${esc(v.code)}</span></span>
-            <span class="phase">${PHASE_LABEL[g.phase]}${ui.deadline && g.phase !== 'end' ? `（<span id="timer"></span>）` : ''}</span></div>
+    <h1 class="gtitle">✦ ${TITLE} ✦</h1>
+    <div class="layout gl">
+      <div class="gmain">
+        <div class="hud sans">
+          <span class="hp ${me && me.hp <= 6 ? 'low' : ''}">♥ <b>${me ? me.hp : '-'}</b></span>
+          <span>ターン <b>${g.turn}</b>/${g.maxTurn}</span>
+          <span>👥 <b>${alive}</b>人</span>
+          ${me && g.phase !== 'end' ? `<span>🎒 <b>${me.items.length}</b></span>` : ''}
+          <span class="dim room">ルーム ${esc(v.code)}</span>
+        </div>
+        <div class="now ${now.tone}">
+          <div class="nowic">${now.icon}</div>
+          <div class="nowtx"><div class="nowt">${now.title}</div>${now.sub ? `<div class="nows sans">${now.sub}</div>` : ''}</div>
+          ${ui.deadline && g.phase !== 'end' ? '<div class="nowsec sans" id="timer"></div><div class="tbar"><i id="tbar"></i></div>' : ''}
+        </div>
+        <div class="panel gpanel ${['duel', 'mjanken', 'replay'].includes(g.phase) ? 'focus' : ''}">
           ${g.roar && g.phase === 'plan' ? `<div class="roarbox sans">🗣️ ${esc(g.enemy.name)}が雄叫びを上げた！ 赤く光る辺りにいるようだ。<br>精神力ダイス <span class="dice">${g.roar.die}</span> → 精神力${g.roar.die}未満は動けない${g.roar.resting.length ? `：${g.roar.resting.map(id => esc(byId(id).name)).join('・')}` : '（誰も怯まなかった）'}</div>` : ''}
           ${showVision ? `<div class="visionbox sans">${me.vision.kind === 'clairvoyance' ? '🔮 千里眼で全員と怪物の位置が見えています' : '🕯️ たいまつで周り2マスが照らされています'}</div>` : ''}
           ${(g.phase === 'replay' || g.phase === 'result') && g.magicFx.length ? '<div class="visionbox sans">✨ このターンに魔法が着弾した場所を表示しています</div>' : ''}
@@ -610,12 +624,13 @@ function renderGame(v) {
           <div class="action">${renderAction(v, g, me, byId, isHost, canAct)}</div>
         </div>
       </div>
-      <div>
-        <div class="panel">
+      <div class="side ${ui.drawer ? 'open' : ''}" data-open="${ui.drawer || ''}">
+        <div class="sheetbar"><span></span><button class="btn small" id="drawerclose">閉じる ✕</button></div>
+        <div class="panel" data-drawer="monster">
           <h3>👹 ${esc(g.enemy.name)}</h3>
           <div class="sans dim" style="font-size:12px;line-height:1.6">倒すことはできない。戦いの音を聞きつけて寄ってくる。ただし魔法が放たれたターンは、魔法の轟音で戦いの音がかき消される。</div>
         </div>
-        <div class="panel">
+        <div class="panel" data-drawer="people">
           <h3>生存者 ${g.players.filter(p => p.alive).length} 人</h3>
           ${g.players.map(p => `
             <div class="player ${p.alive ? '' : 'out'}">
@@ -624,15 +639,16 @@ function renderGame(v) {
               <span class="hpb">♥ ${p.hp}</span>
             </div>`).join('')}
         </div>
-        ${myP && me ? `<div class="panel"><h3>あなた：${esc(charIcon(myP.charId))} ${esc(charName(myP.charId))}</h3>
+        ${myP && me ? `<div class="panel" data-drawer="bag"><h3>あなた：${esc(charIcon(myP.charId))} ${esc(charName(myP.charId))}</h3>
           <div class="sans" style="font-size:13px;margin-bottom:8px">力${me.pow}${me.effPow !== me.pow ? `<b style="color:var(--gold)">→${me.effPow}</b>` : ''}・精神力${me.mind}・ダッシュ残り<b>${me.dashLeft}</b>回・持ち物${me.items.length}/15${me.mania ? '<br>✨ 躁：移動2倍・力2倍・探索2倍・魔法+2' : ''}${me.look ? `<br>🎭 いまの姿：${lookName(me.look)}` : ''}</div>
           ${Object.keys(CAT_NAME).filter(c => groups[c]).map(c => `<div class="catname sans">${CAT_NAME[c]}</div><div class="cards">${groups[c].map(t => itemCard(t)).join('')}</div>`).join('') || '<div class="sans dim" style="font-size:12px">アイテムはありません</div>'}
           ${me.items.includes('charm') ? `<label class="sans" style="font-size:12px;display:block;margin:8px 0">
             <input type="checkbox" id="charm" ${me.charmOn ? 'checked' : ''}> 🧿 戦い以外のダイス（罠・躁鬱など）でもお守りを自動で使う</label>` : ''}
           <div class="sans dim" style="font-size:12px;line-height:1.5;margin-top:8px">${skillHtml(myP.charId)}</div></div>` : ''}
-        <div class="panel"><h3>記録</h3><div class="log">${g.log.slice().reverse().map(l => `<div>T${l.turn}：${esc(l.text)}</div>`).join('')}</div></div>
+        <div class="panel" data-drawer="log"><h3>記録</h3><div class="log">${g.log.slice().reverse().map(l => `<div>T${l.turn}：${esc(l.text)}</div>`).join('')}</div></div>
       </div>
     </div>
+    <nav class="dock sans">${dock.map(([k, ic, nm, n]) => `<button data-dock="${k}" class="${ui.drawer === k ? 'on' : ''}"><span class="dic">${ic}</span>${nm}${n !== '' ? `<b class="dn">${n}</b>` : ''}</button>`).join('')}</nav>
     ${renderCharmModal(g, me)}`;
 
   $app.querySelectorAll('[data-to]').forEach(el => el.onclick = () => {
@@ -650,6 +666,8 @@ function renderGame(v) {
     };
   });
   const q = id => document.getElementById(id);
+  $app.querySelectorAll('[data-dock]').forEach(el => el.onclick = () => { ui.drawer = ui.drawer === el.dataset.dock ? null : el.dataset.dock; render(); });
+  if (q('drawerclose')) q('drawerclose').onclick = () => { ui.drawer = null; render(); };
   if (q('decide')) q('decide').onclick = () => send({ t: 'plan', ...(ui.sel || { kind: 'stay', to: me.cell }) });
   if (q('charm')) q('charm').onchange = e => send({ t: 'charm', on: e.target.checked });
   if (q('pickcancel')) q('pickcancel').onclick = () => { ui.pick = null; ui.hover = null; render(); };
@@ -676,6 +694,37 @@ function renderGame(v) {
   });
   bindDie(g, me);
   tick();
+}
+
+// いま自分がやることを、大きく1つだけ出す
+function nowBanner(g, me, v) {
+  const go = (icon, title, sub = '') => ({ icon, title, sub, tone: 'go' });
+  const wait = (icon, title, sub = '') => ({ icon, title, sub, tone: 'wait' });
+  if (g.phase === 'end') return { icon: '🏆', title: 'ゲーム終了', sub: '', tone: 'end' };
+  if (!me) return wait('👀', '観戦中');
+  if (!me.alive) return wait('👻', 'あなたは脱落しました', '霧の向こうから見守りましょう');
+  const others = g.players.filter(p => p.alive && !p.planned).length;
+  if (g.phase === 'plan') {
+    if (me.resting) return wait('😱', 'このターンは動けない');
+    if (me.plan) return wait('✅', '移動を決めました', `ほかの ${others} 人を待っています（選び直せます）`);
+    return go('👣', '行き先のマスをタップ → 決定', '動かないなら、そのまま「決定」');
+  }
+  if (g.phase === 'act') {
+    if (me.resting || me.caught) return wait('⛓️', 'このターンは行動できない');
+    if (ui.pick) return go('🎯', '光っているマスを選ぶ', esc(R.ITEMS[ui.pick.type].name));
+    if (me.act) return wait('✅', '行動を決めました', `ほかの ${others} 人を待っています（選び直せます）`);
+    return go('⚔️', '行動を1つ選ぶ', g.here.length ? `このマスに ${g.here.map(lookName).join('・')} がいる！` : 'このマスには誰もいないようだ');
+  }
+  if (g.phase === 'duel') {
+    if (me.needRoll) return go('🎲', 'ダイスをスワイプして振れ！');
+    return wait('⏳', 'ダイスの結果を待っています');
+  }
+  if (g.phase === 'mjanken') {
+    if (me.victim && !me.hand) return go('👹', '怪物とじゃんけん！ 手を出せ');
+    return wait('⏳', '怪物が暴れている…');
+  }
+  if (g.phase === 'replay') return wait('📜', 'このターンの戦い');
+  return wait('🌫️', 'ターンの結果', '次のターンまで少し待ってください');
 }
 
 // 絶対勝利お守り：ダイスの前に大きく聞く
@@ -718,8 +767,7 @@ function renderAction(v, g, me, byId, isHost, canAct) {
     const visionBtns = visions.length ? `<div class="row" style="margin-bottom:10px">${visions.map(t => `<button class="btn" data-vision="${t}">${R.ITEMS[t].icon} ${esc(R.ITEMS[t].name)}を使う</button>`).join('')}<span class="dim sans" style="font-size:12px">使うとすぐ見えます（行動は使いません）</span></div>` : '';
     if (me.resting) return resultsHtml + visionBtns + '<div class="msg">このターンは動けません…</div>';
     const sel = ui.sel || { kind: 'stay', to: me.cell };
-    return resultsHtml + visionBtns + `<div class="msg">移動するかを決めます。色のついたマスで行き先、今のマスで「動かない」。どちらでも、このあと行動を選べます。</div>
-      <div class="row"><span>選択中：<b>${R.MOVES[sel.kind].name}</b></span>
+    return resultsHtml + visionBtns + `<div class="row"><span>選択中：<b>${R.MOVES[sel.kind].name}</b></span>
       <button class="btn primary" id="decide">${me.plan ? '選び直して決定' : '決定'}</button>
       <span class="dim">${me.plan ? `決定済み。ほかの ${waiting} 人を待っています` : '動く順番：動かない → 通常 → ダッシュ → バイク'}</span></div>`;
   }
@@ -730,7 +778,7 @@ function renderAction(v, g, me, byId, isHost, canAct) {
     const people = here.filter(h => h.target !== 'enemy');
     let html = resultsHtml;
     const monsterHere = here.some(h => h.kind === 'monster');
-    html += `<div class="msg">${here.length ? `霧の中に気配が… ${here.map(lookName).join('・')} がいる。` : 'このマスには誰もいないようだ。'}${monsterHere ? '<br>⚠️ 怪物と同じマスにいると、このあと襲われます（このマスに魔法が直撃すれば逃れられる）' : ''}</div>`;
+    if (monsterHere) html += '<div class="roarbox sans">⚠️ 怪物と同じマスにいます！ このあと襲われます（このマスに魔法が直撃すれば逃れられる）</div>';
     if (ui.pick) {
       const it = R.ITEMS[ui.pick.type];
       if (ui.pick.unit) {
@@ -810,7 +858,11 @@ function renderReplay(g, byId, myId) {
 
 function tick() {
   const el = document.getElementById('timer');
-  if (el && ui.deadline) el.textContent = '残り ' + Math.max(0, Math.ceil((ui.deadline - Date.now()) / 1000)) + '秒';
+  if (!ui.deadline) return;
+  const left = Math.max(0, ui.deadline - Date.now());
+  if (el) { el.textContent = Math.ceil(left / 1000) + '秒'; el.classList.toggle('hurry', left < 8000); }
+  const bar = document.getElementById('tbar');
+  if (bar && ui.dlTotal) { bar.style.width = (100 * left / ui.dlTotal).toFixed(1) + '%'; bar.classList.toggle('hurry', left < 8000); }
 }
 setInterval(tick, 250);
 

@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>shot b</title><style>body{margin:0}iframe{border:0;width:100%;height:1400px}</style></head>
-<body><iframe id="a" src="game-b/?fresh=1"></iframe>
+<body><iframe id="a" src="game-b/?fresh=1"></iframe><script>const qw=new URLSearchParams(location.search).get('w');if(qw)document.getElementById('a').style.width=qw+'px';</script>
 <script>
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 (async () => {
@@ -40,6 +40,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   clearTimeout(kb.host.timer);
   kb.broadcast();
   await sleep(50);
+  if (mode === 'bag') { W().document.querySelector('[data-dock="bag"]').click(); await sleep(30); }
   if (mode === 'pick') { W().document.querySelectorAll('[data-act="item"]')[2].click(); await sleep(30); }
 })();
 </script></body></html>
