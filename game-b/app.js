@@ -4,7 +4,7 @@ import { CHARACTERS, getChar } from '../shared/characters.js';
 import * as R from './rules.js';
 
 const PREFIX = 'kirinohaito-b1-';
-const PLAN_MS = 40000, RESULT_MS = 6000, RESULT_BATTLE_MS = 9000;
+const PLAN_MS = 40000, ACT_MS = 25000, RESULT_MS = 7000, RESULT_BATTLE_MS = 10000;
 const MAX_PLAYERS = 6;
 const BOT_NAMES = ['迷い人', '旅の楽師', '墓守', '見習い僧', '落ち武者', '流れ者'];
 const TITLE = '霧の廃都';
@@ -172,6 +172,11 @@ function handleAction(pid, msg) {
       if (!R.submitPlan(host.game, pid, msg)) return;
       if (!R.needPlan(host.game).length) { resolveNow(); return; }
       break;
+    case 'act':
+      if (!host.game || host.game.phase !== 'act') return;
+      if (!R.submitAct(host.game, pid, msg)) return;
+      if (!R.needAct(host.game).length) { resolveActNow(); return; }
+      break;
     default: return;
   }
   broadcast();
@@ -182,18 +187,18 @@ function startGame() {
   host.game = R.createGame(host.players.map(p => ({ id: p.id, name: p.name, charId: p.charId, bot: p.bot })), { maxTurn: host.maxTurn });
   enterPlan();
 }
+const botLater = fn => setTimeout(fn, 800 + Math.random() * 2500);
 function enterPlan() {
   const g = host.game;
-  if (!R.needPlan(g).length) { resolveNow(); return; } // 全員休みのとき
+  if (g.phase === 'end') { clearTimer(); broadcast(); return; }
+  if (!R.needPlan(g).length) { resolveNow(); return; } // 全員動けないとき
   setTimer(PLAN_MS, resolveNow);
-  for (const p of g.players) if (p.bot && p.alive && !p.plan) {
-    const turn = g.turn;
-    setTimeout(() => {
-      if (host.game !== g || g.phase !== 'plan' || g.turn !== turn) return;
-      R.submitPlan(g, p.id, R.botPlan(g, p));
-      if (!R.needPlan(g).length) resolveNow(); else broadcast();
-    }, 800 + Math.random() * 2500);
-  }
+  const turn = g.turn;
+  for (const p of g.players) if (p.bot && p.alive && !p.plan) botLater(() => {
+    if (host.game !== g || g.phase !== 'plan' || g.turn !== turn) return;
+    R.submitPlan(g, p.id, R.botPlan(g, p));
+    if (!R.needPlan(g).length) resolveNow(); else broadcast();
+  });
   broadcast();
 }
 function resolveNow() {
@@ -201,11 +206,33 @@ function resolveNow() {
   if (!g || g.phase !== 'plan') return;
   clearTimer();
   R.resolvePlans(g);
+  if (g.phase === 'act') enterAct(); else enterResult();
+}
+function enterAct() {
+  const g = host.game;
+  if (!R.needAct(g).length) { resolveActNow(); return; }
+  setTimer(ACT_MS, resolveActNow);
+  const turn = g.turn;
+  for (const p of g.players) if (p.bot && p.alive && !p.act) botLater(() => {
+    if (host.game !== g || g.phase !== 'act' || g.turn !== turn) return;
+    R.submitAct(g, p.id, R.botAct(g, p));
+    if (!R.needAct(g).length) resolveActNow(); else broadcast();
+  });
+  broadcast();
+}
+function resolveActNow() {
+  const g = host.game;
+  if (!g || g.phase !== 'act') return;
+  clearTimer();
+  R.resolveActs(g);
+  enterResult();
+}
+function enterResult() {
+  const g = host.game;
   setTimer(g.noise ? RESULT_BATTLE_MS : RESULT_MS, () => {
     if (host.game !== g) return;
     R.nextTurn(g);
-    if (g.phase === 'end') { clearTimer(); broadcast(); }
-    else enterPlan();
+    enterPlan();
   });
   broadcast();
 }
@@ -246,7 +273,7 @@ function receiveView(view) {
   ui.deadline = view.remain != null ? Date.now() + view.remain : null;
   const g = view.game;
   const key = g ? `${g.turn}-${g.phase}` : '';
-  if (key !== ui.planKey) { ui.planKey = key; ui.sel = g?.me?.plan || null; }
+  if (key !== ui.planKey) { ui.planKey = key; ui.sel = g?.me?.plan || null; ui.hand = null; }
   render();
 }
 
@@ -261,7 +288,8 @@ const charIcon = id => getChar(id)?.icon || '?';
 const charColor = id => getChar(id)?.color || '#555';
 const avatar = (pid, charId) => ui.images[pid] ? `<img src="${ui.images[pid]}" alt="">` : charIcon(charId);
 const token$ = (p, myId, cls = '') => `<div class="p ${cls} ${p.id === myId ? 'me' : ''}" title="${esc(p.name)}" style="background:${charColor(p.charId)}">${avatar(p.id, p.charId)}</div>`;
-const charDesc = id => `精神力 ${R.MENTAL[id] ?? 3}　${R.B_DESC[id] || '（ゲームBの能力はこれから決めます）'}`;
+const statLine = id => { const st = R.STATS[id]; return st ? `力${st.pow}・精神力${st.mind}・ダッシュ${st.dash}回` : ''; };
+const skillHtml = id => (R.SKILLS[id] || []).map(([n, d]) => `<div>「${esc(n)}」${esc(d)}</div>`).join('');
 
 function renderHome() {
   const name = localStorage.getItem('kk_name') || '';
@@ -342,7 +370,7 @@ function renderLobby(v) {
               const taken = owner && !mine;
               return `<button class="char ${mine ? 'mine' : ''} ${taken ? 'taken' : ''}" data-char="${c.id}" ${taken ? 'disabled' : ''}>
                 <div class="nm">${c.icon} ${esc(charName(c.id))}</div>
-                <div class="ds">${esc(charDesc(c.id))}</div>
+                <div class="ds"><b>${statLine(c.id)}</b>${skillHtml(c.id)}</div>
                 ${taken ? `<div class="ds">→ ${esc(owner.name)}</div>` : ''}
               </button>`;
             }).join('')}
@@ -373,9 +401,11 @@ function renderLobby(v) {
         <div class="panel sans" style="font-size:13px;line-height:1.7">
           <h3>ルール</h3>
           ・6×5マスの霧の都。<b>自分のいるマスしか見えません</b><br>
-          ・毎ターン、全員が同時に「動かない／通常移動（8方向に1マス）／ダッシュ移動（まっすぐ2マス）」を選びます<br>
-          ・同じマスに入ると戦闘。1〜5のダイスで勝負<br>
-          ・怪物戦：自分の目が大きい→6ダメージ、同じ→8、小さい→12（体力20）<br>
+          ・毎ターン、まず全員が同時に移動を選びます：動かない／通常移動（8方向に1マス）／ダッシュ移動（まっすぐ2マス・回数制限あり）<br>
+          ・ダッシュは人のいるマスを通り抜けられますが、怪物のいるマスでは止められ、怪物に襲われます<br>
+          ・次に行動を選びます：戦う（同じマスの人）／アイテム／防御／アイテム探し<br>
+          ・戦う：1〜5のダイスで目の大きい方がダメージを与える。同じ目なら力の差を力の低い方が受ける<br>
+          ・最後に怪物のターン。怪物戦：自分の目が大きい→6ダメージ、同じ→8、小さい→12（体力20）<br>
           ・怪物はときどき雄叫びを上げ、大体の位置がばれる代わりに、精神力の低い者は動けなくなる<br>
           ・<b>残り2人</b>まで生き残れば勝ち
         </div>
@@ -406,8 +436,8 @@ const MONSTER_SVG = `<svg class="monster" viewBox="0 0 100 100">
 <g class="eyes"><ellipse cx="40" cy="46" rx="5" ry="3" fill="#ff2b45"/><ellipse cx="60" cy="46" rx="5" ry="3" fill="#ff2b45"/></g>
 <path d="M38 62 Q50 70 62 62" stroke="#ff2b45" stroke-width="1.5" fill="none"/></svg>`;
 
-const PHASE_LABEL = { plan: '動き方をこっそり選ぶ', result: '結果', end: 'ゲーム終了' };
-const KIND_SHORT = { stay: '待機', walk: '歩く', dash: 'ダッシュ', snow: 'スノボ', bike: 'バイク' };
+const PHASE_LABEL = { plan: '移動をこっそり選ぶ', act: '行動を選ぶ', result: '結果', end: 'ゲーム終了' };
+const KIND_SHORT = { stay: '待機', walk: '歩く', dash: 'ダッシュ', bike: 'バイク' };
 
 function renderGame(v) {
   const g = v.game;
@@ -439,7 +469,7 @@ function renderGame(v) {
     </div>`);
   }
   const kinds = canPlan ? [...new Set(me.moves.map(m => m.kind))].filter(k => k !== 'stay') : [];
-  const legendColor = { walk: '#1b2a24', dash: '#2a2516', snow: '#16263a', bike: '#331a22' };
+  const legendColor = { walk: '#1b2a24', dash: '#2a2516', bike: '#331a22' };
 
   $app.innerHTML = `
     <h1>${TITLE}</h1>
@@ -469,8 +499,10 @@ function renderGame(v) {
               <span class="hpb">♥ ${p.hp}</span>
             </div>`).join('')}
         </div>
-        ${myP ? `<div class="panel"><h3>あなた：${esc(charIcon(myP.charId))} ${esc(charName(myP.charId))}</h3>
-          <div class="sans dim" style="font-size:12px">${esc(charDesc(myP.charId))}</div></div>` : ''}
+        ${myP && me ? `<div class="panel"><h3>あなた：${esc(charIcon(myP.charId))} ${esc(charName(myP.charId))}</h3>
+          <div class="sans" style="font-size:13px;margin-bottom:6px">力${me.pow}・精神力${me.mind}・ダッシュ残り<b>${me.dashLeft}</b>回</div>
+          <div class="cards" style="margin-bottom:8px">${me.items.map(t => `<div class="card"><span class="ic">${R.ITEMS[t].icon}</span><b>${esc(R.ITEMS[t].name)}</b><br>${esc(R.ITEMS[t].desc)}</div>`).join('') || '<div class="sans dim" style="font-size:12px">アイテムはありません</div>'}</div>
+          <div class="sans dim" style="font-size:12px;line-height:1.5">${skillHtml(myP.charId)}</div></div>` : ''}
         <div class="panel"><h3>記録</h3><div class="log">${g.log.slice().reverse().map(l => `<div>T${l.turn}：${esc(l.text)}</div>`).join('')}</div></div>
       </div>
     </div>`;
@@ -480,34 +512,61 @@ function renderGame(v) {
   });
   const q = id => document.getElementById(id);
   if (q('decide')) q('decide').onclick = () => send({ t: 'plan', ...(ui.sel || { kind: 'stay', to: me.cell }) });
+  $app.querySelectorAll('[data-hand]').forEach(el => el.onclick = () => { ui.hand = ui.hand === el.dataset.hand ? null : el.dataset.hand; render(); });
+  $app.querySelectorAll('[data-act]').forEach(el => el.onclick = () => {
+    const a = { t: 'act', type: el.dataset.act };
+    if (el.dataset.target) a.target = el.dataset.target;
+    if (el.dataset.index) a.index = Number(el.dataset.index);
+    if (a.type === 'janken') { if (!ui.hand) return; a.hand = ui.hand; }
+    send(a);
+  });
   if (q('tolobby')) q('tolobby').onclick = () => send({ t: 'toLobby' });
   tick();
 }
 
+const ACT_NAME = { attack: '戦う', janken: 'ドキドキじゃんけん', defend: '防御', search: 'アイテム探し', item: 'アイテム', rest: '休み' };
 function renderAction(v, g, me, byId, isHost) {
   if (!me) return '';
-  const dice = n => `<span class="dice">${n}</span>`;
+  const resultsHtml = me.results.length ? `<div class="events" style="margin-bottom:10px">${me.results.map(r => `<div class="t-${r.tone}">${esc(r.text)}</div>`).join('')}</div>` : '';
   if (g.phase === 'plan') {
     if (!me.alive) return '<div class="msg dim">あなたは脱落しました。霧の向こうから見守りましょう…</div>';
-    if (me.resting) return '<div class="msg">恐怖で足がすくみ、このターンは動けません…</div>';
+    if (me.resting) return resultsHtml + '<div class="msg">このターンは動けません…</div>';
     const waiting = g.players.filter(p => p.alive && !p.planned).length;
     const sel = ui.sel || { kind: 'stay', to: me.cell };
-    return `<div class="msg">色のついたマスをタップして行き先を選んでください（今のマスをタップで「動かない」）</div>
+    return resultsHtml + `<div class="msg">色のついたマスをタップして行き先を選んでください（今のマスをタップで「動かない」）</div>
       <div class="row"><span>選択中：<b>${R.MOVES[sel.kind].name}</b></span>
       <button class="btn primary" id="decide">${me.plan ? '選び直して決定' : '決定'}</button>
-      <span class="dim">${me.plan ? `決定済み。ほかの ${waiting} 人を待っています` : '動く順番：動かない → 通常 → ダッシュ → バイク・スノボ'}</span></div>`;
+      <span class="dim">${me.plan ? `決定済み。ほかの ${waiting} 人を待っています` : '動く順番：動かない → 通常 → ダッシュ → バイク'}</span></div>`;
+  }
+  if (g.phase === 'act') {
+    if (!me.alive) return resultsHtml + '<div class="msg dim">あなたは脱落しました。</div>';
+    if (me.resting) return resultsHtml + '<div class="msg">このターンは動けません…</div>';
+    const others = g.players.filter(p => p.alive && p.id !== v.myId && p.cell === me.cell);
+    const enemyHere = g.enemy.cell === me.cell;
+    const isC3 = g.players.find(p => p.id === v.myId)?.charId === 'c3';
+    const waiting = g.players.filter(p => p.alive && !p.planned).length;
+    let html = resultsHtml;
+    html += `<div class="msg">${enemyHere ? `⚠️ ${esc(g.enemy.name)}が目の前にいる！ このあと怪物のターンに襲われます。` : others.length ? `霧の中に人影が… ${others.map(p => esc(p.name)).join('・')} がいる。` : 'このマスには誰もいないようだ。'} 行動を選んでください。</div>`;
+    const chosen = me.act ? `決定：<b>${ACT_NAME[me.act.type]}</b>${me.act.target ? `（${esc(byId(me.act.target)?.name)}）` : ''}。ほかの ${waiting} 人を待っています（選び直せます）` : '';
+    html += '<div class="row" style="margin-bottom:8px">';
+    for (const o of others) html += `<button class="btn" data-act="attack" data-target="${o.id}">⚔️ ${esc(o.name)}と戦う</button>`;
+    html += `<button class="btn" data-act="defend">🛡️ 防御</button><button class="btn" data-act="search">🔍 アイテム探し</button>`;
+    me.items.forEach((t, i) => { html += `<button class="btn" data-act="item" data-index="${i}">${R.ITEMS[t].icon} ${esc(R.ITEMS[t].name)}を使う</button>`; });
+    html += '</div>';
+    if (isC3 && others.length) {
+      html += `<div class="row" style="margin-bottom:8px"><span>ドキドキじゃんけん：手を選んで →</span>
+        <span class="rps">${Object.entries(R.HANDS).map(([k, ic]) => `<button data-hand="${k}" class="${ui.hand === k ? 'sel' : ''}" style="width:44px;height:44px;font-size:20px">${ic}</button>`).join('')}</span>
+        ${others.map(o => `<button class="btn" data-act="janken" data-target="${o.id}" ${ui.hand ? '' : 'disabled'}>✊ ${esc(o.name)}に仕掛ける</button>`).join('')}</div>`;
+    }
+    if (chosen) html += `<div class="dim">${chosen}</div>`;
+    return html;
   }
   let html = '';
   if (g.phase === 'end' || g.ended) {
     const ws = (g.winners || []).map(id => byId(id));
     html += `<div class="winner">${ws.length ? `🏆 ${ws.map(p => esc(p.name)).join('・')} の勝ち！` : `👹 誰も生き残らなかった…`}</div>`;
   }
-  for (const r of me.results) {
-    if (r.kind === 'bump') html += '<div class="msg">途中で何かにぶつかり、そこで止まった！</div>';
-    else if (r.kind === 'enemy') html += `<div class="stage" style="margin-bottom:8px">あなた ${dice(r.mine)} <span class="vs">VS</span> ${dice(r.theirs)} 👹
-      <b>${r.mine > r.theirs ? '押し勝った' : r.mine === r.theirs ? '互角' : '押し負けた'}</b>（あなた -${r.dmg}${r.edmg ? `／怪物 -${r.edmg}` : ''}）</div>`;
-    else if (r.kind === 'pvp') html += `<div class="stage" style="margin-bottom:8px">霧の中で誰かと鉢合わせた！ ${r.rows.map(x => `<span class="rrow">${token$(byId(x.id), v.myId, 'mini')} ${esc(byId(x.id).name)} ${dice(x.d)}${x.dmg ? ` -${x.dmg}` : ''}</span>`).join(' ')}</div>`;
-  }
+  html += resultsHtml;
   html += `<div class="events">${(g.events || []).map(e => `<div>${esc(e)}</div>`).join('') || '<div>霧の中は静かだった…</div>'}</div>`;
   if (g.phase === 'end') html += isHost ? '<div class="row" style="justify-content:center;margin-top:14px"><button class="btn primary" id="tolobby">ロビーに戻る</button></div>' : '<div class="dim" style="text-align:center;margin-top:12px">ホストがロビーに戻すのを待っています</div>';
   return html;
