@@ -819,7 +819,8 @@ function monsterMove(s) {
   const alive = alivePlayers(s);
   if (alive.some(p => p.cell === e.cell) || e.teleported) return;
   let next;
-  if (s.noiseCells.length) {
+  // 魔法が使われたターンは、魔法の轟音で武器のぶつかる音がかき消される
+  if (s.noiseCells.length && !s.magicFx.length) {
     const target = s.noiseCells.slice().sort((a, b) => dist(a, e.cell) - dist(b, e.cell))[0];
     next = neighbors(e.cell).sort((a, b) => dist(a, target) - dist(b, target) || Math.random() - 0.5)[0];
   } else {
