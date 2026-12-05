@@ -70,11 +70,11 @@ export const ITEMS = {
   battleAxe: { name: '戦斧', icon: '🪓', cat: 'weapon', target: 'none', stat: true, pow: 4, w: 3, desc: '武器。次の戦闘だけ力+4' },
   excalibur: { name: 'エクスカリバー', icon: '⚔️', cat: 'weapon', target: 'none', stat: true, pow: 5, w: 1, desc: '伝説の武器。次の戦闘だけ力+5' },
   // 魔法（ダメージは邪悪・躁で増える。反射衣・自動魔防障壁・てんねんで防がれる）
-  thunder: { name: 'ストレートサンダ', icon: '⚡', cat: 'magic', target: 'dir8', dmg: 4, w: 6, desc: '魔法。4ダメージ。選んだ方向へ一直線に5マス' },
-  wind: { name: 'ウィンドカッター', icon: '🌪️', cat: 'magic', target: 'none', dmg: 3, w: 6, desc: '魔法。3ダメージ。自分のマスと周り8マス（自分には当たらない）' },
-  fireball: { name: 'ファイアボール', icon: '🔥', cat: 'magic', target: 'near3', dmg: 6, w: 3, desc: '魔法。6ダメージ。3マス以内の1マス' },
-  blizzard: { name: 'ブリザード', icon: '❄️', cat: 'magic', target: 'near3', dmg: 3, w: 3, desc: '魔法。3ダメージ。3マス以内のマスを中心に3×3マス' },
-  meteor: { name: 'メテオ', icon: '☄️', cat: 'magic', target: 'any', dmg: 8, w: 1, desc: '伝説の魔法。8ダメージ。マップのどこでも1マス' },
+  thunder: { name: 'ストレートサンダ', icon: '⚡', cat: 'magic', target: 'dir8', w: 6, desc: '魔法・使い捨て。選んだ方向へ壁まで一直線に7ダメージ' },
+  wind: { name: 'ウィンドカッター', icon: '🌪️', cat: 'magic', target: 'none', w: 6, desc: '魔法・使い捨て。自分を中心に5×5マスへ5ダメージ（自分には当たらない）' },
+  fireball: { name: 'ファイアボール', icon: '🔥', cat: 'magic', target: 'near4', w: 3, desc: '魔法・使い捨て。4マス以内のマスに9ダメージ、その周り8マスに5ダメージ' },
+  blizzard: { name: 'ブリザード', icon: '❄️', cat: 'magic', target: 'near4', w: 3, desc: '魔法・使い捨て。4マス以内のマスを中心に5×5マスへ5ダメージ' },
+  meteor: { name: 'メテオ', icon: '☄️', cat: 'magic', target: 'any', w: 1, desc: '伝説の魔法・使い捨て。マップのどこでも。中心12、周り1マスに8、周り2マスに4ダメージ' },
   clairvoyance: { name: '千里眼', icon: '🔮', cat: 'magic', target: 'vision', w: 3, desc: '魔法。移動を選ぶときに使う。全員と怪物の位置がわかる' },
   // 魔法陣（仕掛けた本人は、一度そのマスを離れるまでかからない）
   randCircle: { name: 'ランダム転移魔法陣', icon: '🌀', cat: 'circle', target: 'none', w: 6, desc: '今いるマスに設置。踏んだ者（怪物も）をランダムな場所へ飛ばす。移動の途中なら、飛んだ先から残りを進む' },
@@ -131,21 +131,22 @@ export function itemCells(type, from) {
   return [];
 }
 export const pickCount = type => ({ near4: 1, near3: 1, adj8: 1, dir8: 1, adj4: 1, any: 1, four: 5 }[ITEMS[type]?.target] || 0);
-// 魔法の当たる範囲
-export function magicArea(type, from, cells) {
+// 魔法の当たる範囲と、マスごとの基本ダメージ
+export function magicHits(type, from, cells) {
   const c = cells?.[0];
+  const m = new Map();
+  const ring = (center, r, dmg) => { for (const n of ALL) if (dist(n, center) <= r && !m.has(n)) m.set(n, dmg); };
   if (type === 'thunder') {
     const [fx, fy] = xy(from), [tx, ty] = xy(c);
     const dx = tx - fx, dy = ty - fy;
-    const out = [];
-    for (let k = 1; k <= 5; k++) { const n = idx(fx + dx * k, fy + dy * k); if (n < 0) break; out.push(n); }
-    return out;
-  }
-  if (type === 'wind') return [from, ...neighbors(from)];
-  if (type === 'blizzard') return [c, ...neighbors(c)];
-  if (type === 'fireball' || type === 'meteor') return [c];
-  return [];
+    for (let k = 1; ; k++) { const n = idx(fx + dx * k, fy + dy * k); if (n < 0) break; m.set(n, 7); }
+  } else if (type === 'wind') ring(from, 2, 5);
+  else if (type === 'blizzard') ring(c, 2, 5);
+  else if (type === 'fireball') { m.set(c, 9); ring(c, 1, 5); }
+  else if (type === 'meteor') { m.set(c, 12); ring(c, 1, 8); ring(c, 2, 4); }
+  return m;
 }
+export const magicArea = (type, from, cells) => [...magicHits(type, from, cells).keys()];
 
 export const alivePlayers = s => s.players.filter(p => p.alive);
 const has = (p, cid) => p.charId === cid;
@@ -315,6 +316,10 @@ export function startTurn(s) {
     p.mania = false; p.defend = false; p.results = []; p.vision = null;
   }
   armTraps(s);
+  for (const p of alivePlayers(s)) {
+    const got = addItems(p, 1);
+    if (got.length) say(p, `ターンの始まりにアイテムが配られた：${got[0]}`, 'good');
+  }
   for (const p of alivePlayers(s)) {
     if (p.scaredNext) { p.scaredNext = false; p.resting = true; say(p, '怖い話が頭から離れない…このターンは動けない', 'bad'); }
     if (has(p, 'c6') && chance(0.3)) { const d = hurt(s, p, 4, 'injury'); say(p, `「怪我」をした… ${d}ダメージ`, 'bad'); }
@@ -559,13 +564,15 @@ export function setCharm(s, pid, on) {
 
 function castMagic(s, p, type, cells, pre) {
   const it = ITEMS[type];
-  const area = magicArea(type, p.cell, cells);
-  const dmg = it.dmg + (has(p, 'c6') ? 2 : 0) + (p.mania ? 2 : 0);
+  const hits = magicHits(type, p.cell, cells);
+  const area = [...hits.keys()];
+  const bonus = (has(p, 'c6') ? 2 : 0) + (p.mania ? 2 : 0);
   s.magicFx.push({ icon: it.icon, cells: area });
   for (const c of area) if (!s.magicCells.includes(c)) s.magicCells.push(c);
   const hit = [];
   for (const q of alivePlayers(s)) {
     if (q === p || !area.includes(q.cell)) continue;
+    const dmg = hits.get(q.cell) + bonus;
     if (has(q, 'c3') && q.defend) {
       const back = hurt(s, p, dmg, 'magic');
       say(q, `「反射衣」で${it.name}を跳ね返した！`, 'good');
