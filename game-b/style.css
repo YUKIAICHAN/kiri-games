@@ -1,0 +1,27 @@
+/* ゲームB：6×5 の霧のマップ（ゲームAの style.css の上に重ねる） */
+.mapb{display:grid;grid-template-columns:repeat(6,1fr);gap:5px;max-width:640px;margin:0 auto;aspect-ratio:6/5}
+.mapb .c{position:relative;border-radius:8px;border:1px solid #2a2338;background:#0e0b14;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.mapb .c::before{content:"";position:absolute;inset:-30%;background:radial-gradient(circle at 40% 60%,#8d7fc02a,transparent 55%),radial-gradient(circle at 70% 30%,#8d7fc01e,transparent 50%);animation:drift 11s ease-in-out infinite alternate;pointer-events:none}
+.mapb .c.here{background:radial-gradient(circle at 50% 45%,#3a3058 0%,#1a1426 80%);border-color:#8a76b8;box-shadow:0 0 22px #b9a6ff33}
+.mapb .c.here::before{opacity:.35}
+.mapb .c.trail::after{content:"👣";position:absolute;font-size:12px;opacity:.35}
+.mapb .c.roar{border-color:#8a2034;box-shadow:inset 0 0 26px #b81f3a88}
+.mapb .c.can{cursor:pointer;border-color:#6d5a90}
+.mapb .c.can.k-walk{background:#1b2a24}
+.mapb .c.can.k-dash{background:#2a2516}
+.mapb .c.can.k-snow{background:#16263a}
+.mapb .c.can.k-bike{background:#331a22}
+.mapb .c.can:hover{border-color:var(--gold)}
+.mapb .c.chosen{border:2px dashed var(--gold);box-shadow:0 0 16px #d9b25f66}
+.mapb .c .k{position:absolute;bottom:2px;font-size:10px;color:#cbbfe6;font-family:system-ui,sans-serif;opacity:.8}
+.mapb .c .tokens{gap:2px}
+.mapb .c .p{width:30px;height:30px;font-size:15px}
+.mapb .c .monster{width:96%;height:96%}
+.legend{display:flex;gap:10px;flex-wrap:wrap;font-size:12px;justify-content:center;margin-top:8px}
+.legend span{display:inline-flex;align-items:center;gap:4px}
+.legend i{display:inline-block;width:14px;height:14px;border-radius:4px;border:1px solid #6d5a90}
+.roarbox{background:#2a0d16;border:1px solid #8a2034;color:#ffb3c2;border-radius:10px;padding:10px;margin-bottom:10px;font-size:14px}
+.ebar{height:8px;border-radius:4px;background:#2a1a24;overflow:hidden;margin-top:6px}
+.ebar b{display:block;height:100%;background:linear-gradient(90deg,#7a1428,#d23a52)}
+.hpb{font-size:13px;color:#ff8b9b;white-space:nowrap;font-family:system-ui,sans-serif}
+.dice{display:inline-block;min-width:26px;padding:2px 6px;border-radius:6px;background:#efe6ff;color:#1a1426;font-weight:bold;text-align:center;font-family:system-ui,sans-serif}

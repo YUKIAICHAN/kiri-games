@@ -18,7 +18,11 @@
 <div class="box">
   <h1>ゲーム一覧</h1>
   <a href="game-a/">ゲームA：霧の九間<br><small>9つの間で怪物から生き残る（2〜6人）</small></a>
-  <a class="soon">ゲームB：（準備中）<br><small>広いマップと霧、複数の敵</small></a>
+  <a href="game-b/">ゲームB：霧の廃都<br><small>6×5の霧の都。最後の2人まで生き残る（3〜6人）</small></a>
 </div>
+<script>
+// 仲間用URL（#k=鍵）で開いたときは、各ゲームにも鍵を引き継ぐ
+if (location.hash) for (const a of document.querySelectorAll('a[href]')) a.href = a.getAttribute('href') + location.hash;
+</script>
 </body>
 </html>

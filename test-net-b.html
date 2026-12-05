@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>net test b</title>
+<style>body{margin:0;display:flex;height:100vh}iframe{flex:1;border:0}</style></head>
+<body>
+<pre id="out">running</pre>
+<iframe id="a" src="game-b/?fresh=1"></iframe>
+<iframe id="b" src="game-b/?fresh=1"></iframe>
+<script>
+const log = [];
+let sent = 0;
+const out = () => { document.getElementById('out').textContent = log.join('\n'); while (sent < log.length) fetch('/__report?' + encodeURIComponent(log[sent++])).catch(() => {}); };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function until(fn, ms = 15000) { const t = Date.now(); while (Date.now() - t < ms) { try { const v = fn(); if (v) return v; } catch {} await sleep(200); } throw new Error('timeout waiting'); }
+const A = () => document.getElementById('a').contentWindow;
+const B = () => document.getElementById('b').contentWindow;
+const q = (w, sel) => w.document.querySelector(sel);
+const qa = (w, sel) => [...w.document.querySelectorAll(sel)];
+function setVal(w, sel, v) { const el = q(w, sel); el.value = v; el.dispatchEvent(new w.Event('input')); }
+(async () => {
+  try {
+    await until(() => q(A(), '#create') && q(B(), '#join'));
+    setVal(A(), '#name', 'ホスト'); q(A(), '#create').click();
+    const code = await until(() => A().__kb.ui.view?.code);
+    log.push('room code: ' + code); out();
+    setVal(B(), '#name', 'ゲスト'); setVal(B(), '#code', code); q(B(), '#join').click();
+    await until(() => B().__kb.ui.view?.screen === 'lobby');
+    await until(() => A().__kb.ui.view.lobby.players.length === 2);
+    log.push('start disabled with 2: ' + q(A(), '#start').disabled);
+    q(B(), '[data-char="c4"]').click();
+    await until(() => A().__kb.ui.view.lobby.players.find(p => p.name === 'ゲスト').charId === 'c4');
+    log.push('char select synced');
+    q(A(), '#addbot').click();
+    await until(() => B().__kb.ui.view.lobby.players.length === 3);
+    q(A(), '#start').click();
+    await until(() => B().__kb.ui.view?.screen === 'game');
+    log.push('game started on guest; guest kinds=' + [...new Set(B().__kb.ui.view.game.me.moves.map(m => m.kind))].join(',')); out();
+    let lastKey = '', leaks = 0;
+    const t0 = Date.now();
+    while (Date.now() - t0 < 100000) {
+      for (const w of [A(), B()]) {
+        const g = w.__kb.ui.view?.game; if (!g) continue;
+        if (g.phase === 'plan' && g.me.alive && !g.me.resting && !g.me.plan && q(w, '#decide')) {
+          const cs = qa(w, '[data-to]'); const c = cs[Math.floor(Math.random() * cs.length)]; if (c) c.click();
+          q(w, '#decide').click();
+        }
+        if (g.phase !== 'end') for (const p of g.players) if (p.id !== w.__kb.ui.view.myId && p.cell != null && p.cell !== g.me.cell) leaks++;
+        if (g.phase !== 'end' && g.enemy.cell != null && g.enemy.cell !== g.me.cell) leaks++;
+      }
+      const ga = A().__kb.ui.view.game, gb = B().__kb.ui.view.game;
+      const key = ga.turn + ga.phase;
+      if (key !== lastKey) { lastKey = key; log.push(`T${ga.turn} host=${ga.phase} guest=${gb.turn}/${gb.phase} hp=${ga.players.map(p=>p.hp).join(',')} enemy=${ga.enemy.hp} roar=${!!ga.roar} res=${JSON.stringify(gb.me.results)}`); out(); }
+      if (ga.phase === 'end') { log.push('END winners=' + ga.winners.join(',') + ' guestSeesAllAtEnd=' + gb.players.every(p => p.cell != null)); break; }
+      if (ga.turn >= 7) break;
+      await sleep(300);
+    }
+    log.push('leaks=' + leaks);
+    log.push('RESULT OK');
+  } catch (e) { log.push('FAIL ' + e.message); }
+  out();
+})();
+</script>
+</body></html>

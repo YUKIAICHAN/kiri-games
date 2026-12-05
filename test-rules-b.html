@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>rules b test</title></head>
+<body><pre id="out">running</pre>
+<script type="module">
+import * as R from './game-b/rules.js';
+const out = [];
+let errors = 0, games = 0, turns = 0, ebattles = 0, pvp = 0, roars = 0, rests = 0, timeouts = 0, enemyKilled = 0, bumps = 0;
+const winCounts = {};
+try {
+  for (let n = 0; n < 500; n++) {
+    const count = 3 + (n % 4);
+    const chars = ['c1','c2','c3','c4','c5','c6'];
+    const s = R.createGame(Array.from({ length: count }, (_, i) => ({ id: 'p' + i, name: 'P' + i, charId: chars[(i + n) % 6], bot: true })), { maxTurn: 25 });
+    let guard = 0;
+    while (s.phase !== 'end' && guard++ < 100) {
+      if (s.roar) { roars++; rests += s.roar.resting.length; }
+      for (const id of R.needPlan(s)) { const p = s.players.find(x => x.id === id); if (!R.submitPlan(s, id, R.botPlan(s, p))) throw new Error('bot plan rejected'); }
+      if (R.needPlan(s).length) throw new Error('needPlan left');
+      R.resolvePlans(s);
+      for (const p of s.players) for (const r of p.results) { if (r.kind === 'enemy') ebattles++; if (r.kind === 'pvp') pvp++; if (r.kind === 'bump') bumps++; }
+      for (const p of s.players) {
+        if (p.hp > R.MAX_HP) throw new Error('hp over');
+        if (p.alive && p.hp <= 0) throw new Error('alive 0hp');
+        if (p.cell < 0 || p.cell >= R.CELLS) throw new Error('bad cell');
+        const v = R.viewFor(s, p.id);
+        for (const q of v.players) if (q.id !== p.id && q.cell != null && s.phase !== 'end' && (q.cell !== p.cell || !p.alive)) throw new Error('leak player pos');
+        if (v.enemy.cell != null && s.phase !== 'end' && v.enemy.cell !== p.cell) throw new Error('leak enemy');
+        JSON.stringify(v);
+      }
+      if (s.enemy.cell < 0 || s.enemy.cell >= R.CELLS) throw new Error('bad enemy cell');
+      R.nextTurn(s);
+    }
+    if (guard >= 100) throw new Error('no end');
+    games++; turns += s.turn;
+    if (!s.enemy.alive) enemyKilled++;
+    if (R.alivePlayers(s).length > 2) timeouts++;
+    winCounts[s.winners.length] = (winCounts[s.winners.length] || 0) + 1;
+  }
+  // c4 の移動候補
+  const s = R.createGame([{ id: 'a', name: 'A', charId: 'c4' }, { id: 'b', name: 'B', charId: 'c1' }, { id: 'c', name: 'C', charId: 'c2' }]);
+  const kinds = new Set(R.movesFor(s, s.players[0]).map(m => m.kind));
+  if (kinds.has('dash') || !kinds.has('walk')) throw new Error('c4 kinds ' + [...kinds]);
+  out.push('c4 kinds: ' + [...kinds].join(','));
+} catch (e) { errors++; out.push('ERROR ' + e.stack); }
+out.push(`games=${games} errors=${errors} avgTurns=${(turns/games).toFixed(1)} enemyBattles=${ebattles} pvp=${pvp} bumps=${bumps} roars=${roars} rested=${rests} timeouts=${timeouts} enemyKilled=${enemyKilled} winners=${JSON.stringify(winCounts)}`);
+document.getElementById('out').textContent = out.join('\n');
+document.title = 'done';
+</script></body></html>
