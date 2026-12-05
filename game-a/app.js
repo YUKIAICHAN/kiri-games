@@ -27,6 +27,9 @@ const MAX_UPLOAD = 80000;
 // 秘密の鍵入りリンク（#k=…）のときだけ、キャラの顔写真を復号する。
 // 復号した写真はこのブラウザの中だけで使い、ほかの人には送らない。
 const FACES = {};
+const SECRET_NAMES = {};
+// キャラの表示名：仲間用URLなら本当の名前、それ以外は仮の名前
+const charName = id => SECRET_NAMES[id] || getChar(id)?.name || '';
 const SECRET_KEY = new URLSearchParams(location.hash.slice(1)).get('k');
 const b64bytes = s => { s = s.replace(/-/g, '+').replace(/_/g, '/'); s += '='.repeat((4 - s.length % 4) % 4); return Uint8Array.from(atob(s), c => c.charCodeAt(0)); };
 async function loadFaces() {
@@ -36,8 +39,10 @@ async function loadFaces() {
     const enc = await (await fetch('faces.enc', { cache: 'no-store' })).json();
     const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64bytes(enc.iv) }, key, b64bytes(enc.data));
     const obj = JSON.parse(new TextDecoder().decode(plain));
-    for (const [k, v] of Object.entries(obj)) if (getChar(k) && safeImg(v)) FACES[k] = v;
+    for (const [k, v] of Object.entries(obj.faces || {})) if (getChar(k) && safeImg(v)) FACES[k] = v;
+    for (const [k, v] of Object.entries(obj.names || {})) if (getChar(k) && typeof v === 'string') SECRET_NAMES[k] = v.slice(0, 20);
     ui.hasFaces = Object.keys(FACES).length > 0;
+    ui.unlocked = true;
   } catch { ui.faceError = true; }
   render();
 }
@@ -383,14 +388,14 @@ function renderLobby(v) {
           ${ui.imgError ? `<div class="err sans" style="font-size:12px">${esc(ui.imgError)}</div>` : ''}
         </div>
         <div class="panel">
-          <h3>キャラクターを選ぶ（仮の6人）</h3>
+          <h3>キャラクターを選ぶ</h3>
           <div class="chars">
             ${CHARACTERS.map(c => {
               const owner = v.lobby.players.find(p => p.charId === c.id);
               const mine = me && me.charId === c.id;
               const taken = owner && !mine;
               return `<button class="char ${mine ? 'mine' : ''} ${taken ? 'taken' : ''}" data-char="${c.id}" ${taken ? 'disabled' : ''}>
-                <div class="nm">${FACES[c.id] ? `<img class="face" src="${FACES[c.id]}" alt="">` : c.icon} ${esc(c.name)}</div>
+                <div class="nm">${FACES[c.id] ? `<img class="face" src="${FACES[c.id]}" alt="">` : c.icon} ${esc(charName(c.id))}</div>
                 <div class="ds">${esc(c.desc)}</div>
                 ${taken ? `<div class="ds">→ ${esc(owner.name)}</div>` : ''}
               </button>`;
@@ -497,11 +502,11 @@ function renderGame(v) {
           ${g.players.map(p => `
             <div class="player ${p.alive ? '' : 'out'}">
               <div class="p mini ${p.id === v.myId ? 'me' : ''}" style="background:${charColor(p.charId)}">${avatar(p.id, p.charId)}</div>
-              <span class="nm">${esc(p.name)}<br><span class="st">${esc(getChar(p.charId)?.name || '')}・道具${p.itemCount}${p.stuck ? '・拘束中' : ''}${!p.alive ? '・脱落' : g.phase === 'plan' && p.planned ? '・決定済' : ''}</span></span>
+              <span class="nm">${esc(p.name)}<br><span class="st">${esc(charName(p.charId))}・道具${p.itemCount}${p.stuck ? '・拘束中' : ''}${!p.alive ? '・脱落' : g.phase === 'plan' && p.planned ? '・決定済' : ''}</span></span>
               ${hpStr(p.hp)}
             </div>`).join('')}
         </div>
-        ${me ? `<div class="panel"><h3>あなた：${esc(getChar(me.charId)?.icon)} ${esc(getChar(me.charId)?.name)}</h3>
+        ${me ? `<div class="panel"><h3>あなた：${esc(getChar(me.charId)?.icon)} ${esc(charName(me.charId))}</h3>
           <div class="sans dim" style="font-size:12px;margin-bottom:10px">${esc(getChar(me.charId)?.desc)}</div>
           <div class="cards">${(me.items || []).map((t, idx) => {
             const it = R.ITEMS[t];

@@ -8,7 +8,7 @@ let errors = 0, games = 0, monsterWins = 0, turnsTotal = 0, battles = 0, pvp = 0
 try {
   for (let n = 0; n < 400; n++) {
     const count = 2 + (n % 5);
-    const chars = ['knight','scout','witch','priest','thief','seer'];
+    const chars = ['c1','c2','c3','c4','c5','c6'];
     const s = R.createGame(Array.from({ length: count }, (_, i) => ({ id: 'p' + i, name: 'P' + i, charId: chars[i], bot: true })), { maxTurn: 10 });
     let guard = 0;
     while (s.phase !== 'end' && guard++ < 100) {

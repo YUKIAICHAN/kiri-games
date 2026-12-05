@@ -1,8 +1,8 @@
 """顔写真を暗号化して game-a/faces.enc を作る。
 
 使い方:
-  1. monster-game/photos/ に、キャラIDの名前で写真を置く
-     （knight.jpg / scout.jpg / witch.jpg / priest.jpg / thief.jpg / seer.jpg。png・webp も可）
+  1. monster-game/photos/ に、キャラIDの名前で写真を置く（c1.jpg 〜 c6.jpg。png・webp も可）
+     本当の名前は photos/names.json に {"c1": "名前", ...} の形で書く
   2. python tools/build_faces.py
   3. 表示された「仲間用URL」を、秘密の6人にだけ送る
 
@@ -23,7 +23,8 @@ ROOT = Path(__file__).resolve().parent.parent
 PHOTOS = ROOT / "photos"
 OUT = ROOT / "game-a" / "faces.enc"
 KEY_FILE = PHOTOS / "key.txt"
-CHAR_IDS = ["knight", "scout", "witch", "priest", "thief", "seer"]
+CHAR_IDS = ["c1", "c2", "c3", "c4", "c5", "c6"]
+NAMES_FILE = PHOTOS / "names.json"
 EXTS = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp"}
 GAME_URL = "https://yukiaichan.github.io/kiri-games/game-a/"
 PORT = 8790
@@ -35,6 +36,7 @@ TOOL_HTML = """<!DOCTYPE html><meta charset="utf-8"><body><script>
   const raw = Uint8Array.from(atob(keyStr + '='.repeat((4 - keyStr.length % 4) % 4)), c => c.charCodeAt(0));
   const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt']);
   const list = await (await fetch('/list')).json();
+  const bundle = await (await fetch('/names')).json();
   const faces = {};
   for (const item of list) {
     const img = new Image();
@@ -46,7 +48,7 @@ TOOL_HTML = """<!DOCTYPE html><meta charset="utf-8"><body><script>
     faces[item.id] = c.toDataURL('image/jpeg', 0.85);
   }
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const data = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(JSON.stringify(faces))));
+  const data = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(JSON.stringify({ names: bundle, faces }))));
   await fetch('/result', { method: 'POST', body: JSON.stringify({ v: 1, iv: b64(iv), data: b64(data) }) });
 })().catch(e => fetch('/error', { method: 'POST', body: String(e && e.stack || e) }));
 </script>"""
@@ -83,8 +85,9 @@ def find_edge():
 
 def main():
     photos = find_photos()
-    if not photos:
-        sys.exit(f"写真がありません。{PHOTOS} に knight.jpg などの名前で置いてください。")
+    names = json.loads(NAMES_FILE.read_text(encoding="utf-8-sig")) if NAMES_FILE.exists() else {}
+    if not photos and not names:
+        sys.exit(f"写真も名前もありません。{PHOTOS} に c1.jpg などの写真か names.json を置いてください。")
     key = load_key()
     done = threading.Event()
     result = {}
@@ -103,6 +106,8 @@ def main():
         def do_GET(self):
             if self.path == "/tool.html":
                 return self._send(200, TOOL_HTML.encode("utf-8"), "text/html; charset=utf-8")
+            if self.path == "/names":
+                return self._send(200, json.dumps(names, ensure_ascii=False).encode("utf-8"), "application/json")
             if self.path == "/list":
                 return self._send(200, json.dumps(photos).encode(), "application/json")
             if self.path.startswith("/photo/"):
@@ -137,7 +142,7 @@ def main():
     if "error" in result:
         sys.exit("暗号化に失敗しました: " + result["error"])
     OUT.write_bytes(result["ok"])
-    print("暗号化した写真:", ", ".join(p["id"] for p in photos))
+    print("暗号化した名前:", len(names), "人 / 写真:", ", ".join(p["id"] for p in photos) or "なし")
     print("書き出し:", OUT)
     print("仲間用URL:", GAME_URL + "#k=" + key)
 
