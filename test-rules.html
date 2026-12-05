@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>rules test</title></head>
+<body><pre id="out">running</pre>
+<script type="module">
+import * as R from './game-a/rules.js';
+const out = [];
+let errors = 0, games = 0, monsterWins = 0, turnsTotal = 0, battles = 0, pvp = 0;
+try {
+  for (let n = 0; n < 400; n++) {
+    const count = 2 + (n % 5);
+    const chars = ['knight','scout','witch','priest','thief','seer'];
+    const s = R.createGame(Array.from({ length: count }, (_, i) => ({ id: 'p' + i, name: 'P' + i, charId: chars[i], bot: true })), { maxTurn: 10 });
+    let guard = 0;
+    while (s.phase !== 'end' && guard++ < 100) {
+      for (const p of R.alivePlayers(s)) R.submitPlan(s, p.id, R.botPlan(s, p));
+      R.resolvePlans(s);
+      if (s.phase === 'janken') {
+        battles += s.battles.length; pvp += s.battles.filter(b => b.kind === 'pvp').length;
+        for (const id of R.needHand(s)) R.submitHand(s, id, R.randomHand());
+        R.resolveHands(s);
+      }
+      // invariants
+      for (const p of s.players) {
+        if (p.hp > R.MAX_HP) throw new Error('hp over max');
+        if (p.items.length > R.MAX_ITEMS) throw new Error('too many items');
+        if (p.alive && p.hp <= 0) throw new Error('alive with 0 hp');
+        if (p.cell < 0 || p.cell > 8) throw new Error('bad cell');
+      }
+      if (!R.neighbors(s.monster.cell).includes(s.monster.next) && s.monster.next !== s.monster.cell && !s.ended) throw new Error('bad monster next');
+      for (const p of s.players) JSON.stringify(R.viewFor(s, p.id));
+      R.nextTurn(s);
+    }
+    if (guard >= 100) throw new Error('no end');
+    games++; turnsTotal += s.turn; if (!s.winners.length) monsterWins++;
+  }
+} catch (e) { errors++; out.push('ERROR ' + e.stack); }
+out.push(`games=${games} errors=${errors} avgTurns=${(turnsTotal/games).toFixed(1)} monsterWins=${monsterWins} battles=${battles} pvp=${pvp}`);
+document.getElementById('out').textContent = out.join('\n');
+document.title = 'done';
+</script></body></html>

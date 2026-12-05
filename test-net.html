@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>net test</title>
+<style>body{margin:0;display:flex;height:100vh}iframe{flex:1;border:0}</style></head>
+<body>
+<pre id="out">running</pre>
+<iframe id="a" src="game-a/?fresh=1"></iframe>
+<iframe id="b" src="game-a/?fresh=1"></iframe>
+<script>
+const log = [];
+let sent = 0;
+const out = () => { document.getElementById('out').textContent = log.join('\n'); while (sent < log.length) fetch('/__report?' + encodeURIComponent(log[sent++])).catch(() => {}); };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function until(fn, ms = 15000) { const t = Date.now(); while (Date.now() - t < ms) { try { const v = fn(); if (v) return v; } catch {} await sleep(200); } throw new Error('timeout waiting'); }
+const A = () => document.getElementById('a').contentWindow;
+const B = () => document.getElementById('b').contentWindow;
+const q = (w, sel) => w.document.querySelector(sel);
+function setVal(w, sel, v) { const el = q(w, sel); el.value = v; el.dispatchEvent(new w.Event('input')); }
+(async () => {
+  try {
+    await until(() => q(A(), '#create') && q(B(), '#join'));
+    setVal(A(), '#name', 'ホスト'); q(A(), '#create').click();
+    const code = await until(() => A().__kk.ui.view?.code);
+    log.push('room code: ' + code); out();
+    setVal(B(), '#name', 'ゲスト'); setVal(B(), '#code', code); q(B(), '#join').click();
+    await until(() => B().__kk.ui.view?.screen === 'lobby');
+    await until(() => A().__kk.ui.view.lobby.players.length === 2);
+    log.push('guest joined: ' + A().__kk.ui.view.lobby.players.map(p => p.name + '/' + p.charId).join(', '));
+    q(B(), '[data-char="seer"]').click();
+    await until(() => A().__kk.ui.view.lobby.players.find(p => p.name === 'ゲスト').charId === 'seer');
+    log.push('char select synced');
+    q(A(), '#addbot').click();
+    await until(() => B().__kk.ui.view.lobby.players.length === 3);
+    q(A(), '#start').click();
+    await until(() => B().__kk.ui.view?.screen === 'game');
+    log.push('game started on guest'); out();
+    let lastTurn = 0;
+    const t0 = Date.now();
+    while (Date.now() - t0 < 60000) {
+      for (const w of [A(), B()]) {
+        const g = w.__kk.ui.view?.game; if (!g) continue;
+        if (g.phase === 'plan' && !g.myPlan && q(w, '#decide')) {
+          const c = q(w, '[data-cell]'); if (c) c.click();
+          q(w, '#decide').click();
+        }
+        if (g.phase === 'janken' && !g.myHand) { const h = q(w, '[data-hand]:not([disabled])'); if (h) h.click(); }
+      }
+      const ga = A().__kk.ui.view.game, gb = B().__kk.ui.view.game;
+      if (ga.turn !== lastTurn) { lastTurn = ga.turn; log.push(`turn ${ga.turn} host=${ga.phase} guest=${gb.turn}/${gb.phase} hp=${ga.players.map(p=>p.hp).join(',')}`); out(); }
+      if (ga.phase === 'end') break;
+      if (ga.turn >= 4) break;
+      await sleep(300);
+    }
+    const gb = B().__kk.ui.view.game;
+    log.push('guest sees others items hidden: ' + gb.players.filter(p => p.id !== B().__kk.ui.view.myId).every(p => p.items === null));
+    log.push('RESULT OK');
+  } catch (e) { log.push('FAIL ' + e.message); }
+  out();
+})();
+</script>
+</body></html>
