@@ -1,0 +1,39 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>net C</title><style>body{margin:0}#f{display:grid;grid-template-columns:repeat(3,1fr)}iframe{width:100%;height:700px;border:1px solid #888}</style></head><body><pre id="out">running</pre><div id="f"></div>
+<script>
+// 本物の通信で6人をつなぎ、参加・秘密・切断と復帰・ホストの開き直し・最後までを確かめる
+const log = []; const say = t => { log.push(t); out.textContent = log.join('\n'); };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function until(name, fn, ms = 30000) { const t = Date.now(); while (Date.now() - t < ms) { try { const v = fn(); if (v) return v; } catch {} await sleep(100); } throw new Error('待ち時間切れ: ' + name); }
+const N = 6, W = [];
+const q = (w, s) => w.document.querySelector(s), V = w => w.__m.ui.view;
+const open = i => new Promise(r => { const f = document.createElement('iframe'); f.src = 'game-c/?fresh=1'; f.onload = () => { W[i] = f.contentWindow; r(); }; document.getElementById('f').append(f); });
+(async () => { try {
+  await Promise.all(Array.from({ length: N }, (_, i) => open(i)));
+  q(W[0], '#name').value = 'ホスト'; q(W[0], '[data-do=create]').click();
+  const code = await until('部屋', () => W[0].__m.ui.code); say('部屋 ' + code);
+  await Promise.all(W.slice(1).map(async (w, i) => { q(w, '#name').value = '友達' + (i + 1); q(w, '#code').value = code; q(w, '[data-do=join]').click(); await until('参加' + i, () => V(w)?.phase === 'lobby'); }));
+  await until('6人', () => W.every(w => V(w).players.filter(p => p.online).length === N)); say('6人つながった');
+  q(W[0], '[data-do=start]').click(); await until('開始', () => W.every(w => V(w).phase === 'play'));
+  for (let round = 1; round <= 3; round++) {
+    await until('回' + round, () => W.every(w => V(w).phase === 'play' && V(w).round === round));
+    if (!W.every(w => V(w).cards.every(c => (c.owner === V(w).me) === (c.num !== null)))) throw new Error('他人の数字が見えた');
+    if (round === 1) { const g = W[3].__m.guest, me = V(W[3]).me; g.net.close(); await until('切断が伝わる', () => !V(W[0]).players.find(p => p.id === me).online); say('切断を検知'); g.over(); await until('復帰', () => V(W[0]).players.find(p => p.id === me).online && !W[3].__m.ui.lost && V(W[3]).me === me); say('同じ席に復帰'); }
+    // 書きかけの文字が、他の人の操作で消えないか
+    const other = W[5].document.querySelector('.hand input'); other.value = '書きかけ'; other.focus();
+    for (const w of W.slice(0, 5)) while (q(w, '.hand')) { const f = q(w, '.hand'), n = w.document.querySelectorAll('.hand').length; f.querySelector('input').value = '例え' + f.querySelector('.num').textContent; f.requestSubmit(); await until('出す', () => w.document.querySelectorAll('.hand').length < n); }
+    if (W[5].document.querySelector('.hand input') !== other || other.value !== '書きかけ') throw new Error('書きかけが消えた');
+    while (q(W[5], '.hand')) { const f = q(W[5], '.hand'), n = W[5].document.querySelectorAll('.hand').length; f.querySelector('input').value = '例え' + f.querySelector('.num').textContent; f.requestSubmit(); await until('出す', () => W[5].document.querySelectorAll('.hand').length < n); }
+    await until('全部', () => W.every(w => V(w).line.length === 6 * round));
+    // 本当の順に、画面の「押す→置く」で動かす
+    const num = Object.fromEntries(W[0].__m.host.state.cards.map(c => [c.id, c.num])); const want = Object.keys(num).sort((a, b) => num[a] - num[b]); if (round === 2) [want[0], want[1]] = [want[1], want[0]];
+    for (const [k, c] of want.entries()) { const w = W[k % N]; const at = V(W[0]).line.indexOf(c); if (at === V(W[0]).line.length - 1) continue; w.__m.ui.picked = null; q(w, `[data-id="${c}"]`).click(); if (w.__m.ui.picked !== c) q(w, `[data-id="${c}"]`).click(); q(w, '[data-do=slot][data-before=""]').click(); await until('動かす', () => W.every(x => V(x).line.at(-1) === c)); }
+    for (const w of W) { q(w, '[data-do=ready]').click(); await sleep(50); }
+    await until('めくる', () => W.every(w => V(w).phase === 'result')); say(`${round}回目 ずれ${V(W[2]).result.misses.length} ハート${V(W[2]).lives}`);
+    if (round === 2 && V(W[0]).result.misses.length !== 1) throw new Error('ずれの数');
+    await until('次へボタン', () => W.every(w => q(w, '[data-do=next]')));
+    if (round < 3) q(W[round], '[data-do=next]').click();
+  }
+  if (V(W[4]).result.final !== 'win') throw new Error('クリアにならない');
+  q(W[1], '[data-do=next]').click(); await until('ロビー', () => W.every(w => V(w).phase === 'lobby')); say('RESULT OK');
+} catch (e) { say('FAIL ' + e.message); } })();
+</script></body></html>

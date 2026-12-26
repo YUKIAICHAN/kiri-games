@@ -1,0 +1,65 @@
+:root{--mat:#1f5a4c;--mat2:#2a6b5b;--grid:#ffffff14;--ink:#17302a;--paper:#fbfaf4;--bamboo:#e9c873;--bamboo2:#d3a94c;--red:#c8372d;--soft:#cfe3da;
+  --c0:#2f6fc4;--c1:#c8372d;--c2:#7a4bb0;--c3:#b3650a;--c4:#0d7f86;--c5:#b03a78}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;color:var(--paper);background:var(--mat);background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:32px 32px;
+  font-family:"BIZ UDPGothic","Hiragino Sans","Yu Gothic UI",system-ui,sans-serif;font-size:16px;line-height:1.6}
+#app{max-width:620px;margin:0 auto;padding:16px 16px 90px}
+h1,h2,h3{margin:0;line-height:1.25}
+h1{font-size:40px;letter-spacing:.02em;margin-top:6vh}h1 span{color:var(--bamboo);font-size:64px}
+h3{font-size:16px;margin-bottom:8px}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;border-radius:8px;min-height:44px;padding:8px 16px;touch-action:manipulation}
+button:disabled{cursor:default}
+button.main{background:var(--bamboo);color:var(--ink);font-weight:700;width:100%;min-height:52px;box-shadow:0 3px 0 var(--bamboo2)}
+button.main:active{transform:translateY(2px);box-shadow:0 1px 0 var(--bamboo2)}
+button.main:disabled{background:#ffffff1f;color:var(--soft);box-shadow:none}
+button.sub{background:transparent;border:2px solid var(--soft);width:100%}
+button.small{width:auto;font-size:14px}
+button.link{background:none;color:var(--soft);text-decoration:underline;text-underline-offset:3px;padding:8px;font-size:14px}
+:focus-visible{outline:3px solid #fff;outline-offset:2px}
+input,select{background:var(--paper);color:var(--ink);border:0;border-radius:8px;min-height:48px;padding:8px 12px;width:100%;font-size:16px}
+input::placeholder{color:#6b7d77}
+.fine{color:var(--soft);font-size:14px;margin:8px 0}.center{text-align:center}
+.busy{text-align:center;padding:12px;margin:8px 0}
+.home{display:grid;gap:18px}.home>*{margin-bottom:0}
+.home label{display:grid;gap:4px}
+#homeBtns{display:grid;gap:12px}
+.joinrow{display:flex;gap:8px}.joinrow button{width:auto;white-space:nowrap}#code{text-transform:uppercase;letter-spacing:.2em}#code::placeholder{letter-spacing:0}
+.how{margin:0;padding-left:1.4em}
+#head{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:52px}
+#head h2{font-size:24px}#head h2 small{font-size:15px;font-weight:400}
+.code{color:var(--bamboo);letter-spacing:.14em;font-size:30px}
+section{margin-top:16px}section:empty{display:none}
+.hearts{color:#ff8d80;font-size:24px;letter-spacing:.06em;white-space:nowrap}.hearts i{color:#ffffff40;font-style:normal}
+.people,.state,#tlist,.result ul{list-style:none;margin:0;padding:0}
+.people li{display:flex;align-items:center;gap:8px;min-height:48px;border-bottom:1px solid #ffffff26}
+.people .link{margin-left:auto}small{font-size:13px}
+.off{opacity:.55}
+.tag{background:var(--c);color:#fff;border-radius:6px;padding:2px 10px;font-weight:700;overflow-wrap:anywhere}
+.c0{--c:var(--c0)}.c1{--c:var(--c1)}.c2{--c:var(--c2)}.c3{--c:var(--c3)}.c4{--c:var(--c4)}.c5{--c:var(--c5)}
+.sets{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#topics form{display:grid;gap:8px;border-top:1px solid #ffffff40;padding-top:16px}.ends{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#tlist li{display:flex;justify-content:space-between;align-items:center;gap:8px}#tlist span{min-width:0;overflow-wrap:anywhere}#tlist small{display:block;color:var(--soft)}#tlist button{flex:none}
+.topic{text-align:center}.topic small{display:block;color:var(--soft)}.topic strong{display:block;font-size:26px;line-height:1.35;text-wrap:balance}
+/* 竹のものさし。左の目盛りに沿ってカードが並ぶ */
+.ruler{position:relative;padding:10px 12px 10px 60px;border-radius:6px;background:repeating-linear-gradient(var(--ink) 0 2px,transparent 2px 60px) 0 14px/26px 100% no-repeat,repeating-linear-gradient(var(--ink) 0 1px,transparent 1px 12px) 0 14px/14px 100% no-repeat,linear-gradient(90deg,var(--bamboo) 0 46px,var(--bamboo2) 46px 48px,#ffffff12 48px)}
+.end{margin:0;font-weight:700;padding:4px 0}
+.empty{padding:28px 0;margin:0;text-align:center;color:var(--soft)}
+.card{display:grid;grid-template-columns:52px 1fr auto;align-items:center;gap:10px;width:100%;margin:6px 0;padding:6px 12px 6px 6px;min-height:56px;text-align:left;background:var(--paper);color:var(--ink);border-radius:6px;box-shadow:0 2px 0 #0003}
+.card .num,.hand .num{display:grid;place-items:center;height:44px;border-radius:5px;background:var(--c,var(--ink));color:#fff;font-weight:700;font-size:22px;font-variant-numeric:tabular-nums}
+.card:not(.own):not(.up) .num{opacity:.75}
+.clue{font-weight:700;font-size:17px;line-height:1.35;overflow-wrap:anywhere}.by{font-size:12px;color:#4d625b;max-width:6.5em;overflow-wrap:anywhere;text-align:right}
+.card.picked{outline:4px solid var(--bamboo);outline-offset:1px}
+.card.turn .num{animation:flip .35s ease-out}
+.card.miss{background:#ffe1dc}.card.miss .by{color:#9d2019;font-weight:700}
+@keyframes flip{from{transform:rotateX(90deg)}to{transform:none}}
+.slot{width:100%;min-height:44px;margin:2px 0;padding:4px;border:2px dashed var(--bamboo);background:#0002;font-size:14px}
+.hand{display:grid;grid-template-columns:56px 1fr 76px;gap:10px;align-items:end;margin-bottom:12px}
+.hand .num{height:64px;font-size:30px;background:var(--paper);color:var(--ink)}.hand label{font-size:14px}.hand button.main{min-height:48px;padding:4px}
+.state{display:flex;flex-wrap:wrap;gap:8px 16px;margin-bottom:14px}.state small{margin-left:6px}
+#foot{display:grid;gap:8px}#foot .link{justify-self:center}
+.result{text-align:center}.result h3{font-size:30px;margin:0}.result.good h3,.result.win h3{color:var(--bamboo)}.result.bad h3,.result.lose h3{color:#ffb0a6}.result p{margin:6px 0 14px}.result ul{text-align:left;margin-bottom:16px;font-size:14px}
+.lost{background:var(--red);color:#fff;padding:10px 14px;border-radius:8px;margin:0 0 8px;position:sticky;top:8px}
+#toast{position:fixed;left:50%;bottom:20px;transform:translate(-50%,20px);width:max-content;max-width:min(92vw,520px);background:var(--ink);color:#fff;border:1px solid var(--soft);border-radius:8px;padding:10px 16px;opacity:0;pointer-events:none;transition:.2s}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}

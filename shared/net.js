@@ -16,11 +16,12 @@ export function normalizeCode(code) {
 
 // ホストとしてルームを作る。
 // handlers: { onMessage(connId, msg), onClose(connId) }
-export function hostRoom(prefix, handlers) {
+// wantCode: 前と同じ番号で開き直すとき（前の接続が片付くまで少し待って試し直す）
+export function hostRoom(prefix, handlers, wantCode = '') {
   return new Promise((resolve, reject) => {
     let tries = 0;
     const attempt = () => {
-      const code = randomCode();
+      const code = wantCode || randomCode();
       const peer = new Peer(prefix + code);
       const conns = new Map();
       let opened = false;
@@ -43,7 +44,7 @@ export function hostRoom(prefix, handlers) {
       });
       peer.on('disconnected', () => { if (opened && !peer.destroyed) peer.reconnect(); });
       peer.on('error', err => {
-        if (!opened && err.type === 'unavailable-id' && tries++ < 5) { peer.destroy(); attempt(); }
+        if (!opened && err.type === 'unavailable-id' && tries++ < (wantCode ? 20 : 5)) { peer.destroy(); setTimeout(attempt, wantCode ? 3000 : 0); }
         else if (!opened) reject(err);
       });
     };

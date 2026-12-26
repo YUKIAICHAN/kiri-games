@@ -1,0 +1,43 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>rules C</title></head><body><pre id="out">running</pre>
+<script type="module">
+import * as R from './game-c/rules.js';
+import { TOPICS } from './game-c/topics.js';
+let n = 0; const bad = [];
+const ok = (v, name) => { n++; if (!v) bad.push(name); };
+const setup = k => { const s = R.newGame(); for (let i = 0; i < k; i++) R.join(s, 'k' + i, '人' + i); return s; };
+const id = (s, i) => s.players[i].id;
+const placeAll = s => { for (const c of s.cards) R.act(s, c.owner, { t: 'clue', card: c.id, clue: 'x' }); };
+const sort = (s, dir = 1) => { for (const c of [...s.cards].sort((a, b) => dir * (a.num - b.num))) R.act(s, s.players[0].id, { t: 'move', card: c.id, before: null }); };
+const okAll = s => { for (const p of [...s.players]) if (s.phase === 'play') R.act(s, p.id, { t: 'ready', v: true, line: s.line.join() }); };
+// お題
+ok(TOPICS.length === 110, 'お題110個'); ok(new Set(TOPICS.map(t => t.text)).size === TOPICS.length, 'お題の重複');
+ok(TOPICS.every(t => t.text && t.text.length <= 40 && t.low && t.high), 'お題の形');
+// ずれ
+const M = a => R.findMisses(a).length;
+ok(M([1, 2, 3]) === 0, 'ずれ0'); ok(M([3, 1, 2]) === 1, 'ずれ1'); ok(M([3, 2, 1]) === 2, 'ずれ2'); ok(M([]) === 0, '空'); ok(R.findMisses([1, 9, 2, 3])[0] === 1, 'ずれた札');
+// 参加
+{ const s = setup(6); ok(R.join(s, 'z', 'z').error, '満員'); ok(R.join(s, 'k2', '人2').back && s.players.length === 6, '復帰');
+  R.setOnline(s, id(s, 3), false); ok(!R.join(s, 'z', 'z').error && s.players.length === 6, '席をゆずる'); ok(new Set(s.players.map(p => p.color)).size === 6, '色'); }
+{ const s = setup(1); ok(R.act(s, id(s, 0), { t: 'start' }), '1人では不可'); R.join(s, 'q', '人0'); ok(s.players[1].name !== '人0', '同名'); ok(R.act(s, id(s, 1), { t: 'start' }), 'ホストだけ開始'); }
+// 秘密
+{ const s = setup(3); R.act(s, id(s, 0), { t: 'start' }); placeAll(s); const v = R.viewFor(s, id(s, 1));
+  ok(v.cards.every(c => (c.owner === id(s, 1)) === (c.num !== null)), '他人の数字を隠す'); ok(!JSON.stringify(v).includes('"key"'), '合言葉を隠す');
+  const other = s.cards.find(c => c.owner !== id(s, 1)); ok(R.act(s, id(s, 1), { t: 'clue', card: other.id, clue: 'y' }), '他人の例えは書けない');
+  const seen = s.line.join(); R.act(s, id(s, 0), { t: 'ready', v: true, line: seen }); ok(s.ready.length === 1, 'OK');
+  R.act(s, id(s, 1), { t: 'move', card: s.line[0], before: null }); ok(!s.ready.length, '動かすとOKが消える');
+  ok(R.act(s, id(s, 0), { t: 'ready', v: true, line: seen }), '古い並びにOKできない'); }
+// 切断
+{ const s = setup(3); R.act(s, id(s, 0), { t: 'start' }); R.setOnline(s, id(s, 2), false); ok(!R.act(s, id(s, 0), { t: 'dropGone' }) && s.cards.length === 2, 'カードを抜く');
+  R.join(s, 'k2', '人2'); placeAll(s); sort(s); ok(R.act(s, id(s, 2), { t: 'ready', v: true, line: s.line.join() }), '戻った人は次から'); okAll(s); ok(s.phase === 'result' && !s.result.misses.length, 'めくれる');
+  R.act(s, id(s, 1), { t: 'next', round: 1 }); R.act(s, id(s, 2), { t: 'next', round: 1 }); ok(s.round === 2 && s.phase === 'play', '同時に押しても1回'); ok(s.cards.filter(c => c.owner === id(s, 2)).length === 2, '次から参加'); }
+// 自分たちのお題
+{ const s = setup(2); R.act(s, id(s, 1), { t: 'addTopic', text: '自作' }); ok(R.act(s, id(s, 1), { t: 'addTopic', text: '自作' }), '重複お題'); R.act(s, id(s, 0), { t: 'start' }); ok(s.topic.text === '自作', '自作を先に'); R.act(s, id(s, 0), { t: 'changeTopic' }); ok(s.topic.text !== '自作', 'お題変更'); }
+// 通しで何度も遊ぶ
+let win = 0, lose = 0;
+for (let k = 0; k < 600; k++) { const s = setup(2 + k % 5); R.act(s, id(s, 0), { t: 'settings', rounds: 1 + k % 5, lives: k % 8 }); R.act(s, id(s, 0), { t: 'start' });
+  for (let g = 0; g < 9 && s.phase !== 'lobby'; g++) { ok(new Set(s.cards.map(c => c.num)).size === s.cards.length, '数字の重複'); placeAll(s); sort(s, k % 2 ? 1 : -1); okAll(s); ok(s.phase === 'result', '進まない'); ok(s.lives >= 0 && s.lives <= s.maxLives, 'ハート範囲'); if (s.result.final === 'win') win++; if (s.result.final === 'lose') lose++; R.act(s, id(s, 1), { t: 'next', round: s.round }); }
+  ok(s.phase === 'lobby', '終わらない'); }
+ok(win + lose === 600 && win && lose, '勝敗');
+{ const s = setup(2); for (const m of [null, 1, {}, { t: 'move' }, { t: 'clue', card: {} }, { t: 'ready', v: true }, { t: '__proto__' }]) ok(typeof R.act(s, id(s, 0), m) === 'string', '変な入力'); }
+document.getElementById('out').textContent = `${n}件中 失敗${bad.length}件 ${[...new Set(bad)].join('、')} 勝${win} 負${lose}`;
+</script></body></html>

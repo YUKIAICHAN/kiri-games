@@ -25,8 +25,8 @@ function setVal(w, sel, v) { const el = q(w, sel); el.value = v; el.dispatchEven
     await until(() => B().__kk.ui.view?.screen === 'lobby');
     await until(() => A().__kk.ui.view.lobby.players.length === 2);
     log.push('guest joined: ' + A().__kk.ui.view.lobby.players.map(p => p.name + '/' + p.charId).join(', '));
-    q(B(), '[data-char="seer"]').click();
-    await until(() => A().__kk.ui.view.lobby.players.find(p => p.name === 'ゲスト').charId === 'seer');
+    q(B(), '[data-char="c6"]').click();
+    await until(() => A().__kk.ui.view.lobby.players.find(p => p.name === 'ゲスト').charId === 'c6');
     log.push('char select synced');
     q(A(), '#addbot').click();
     await until(() => B().__kk.ui.view.lobby.players.length === 3);
