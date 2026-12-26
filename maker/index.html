@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>じぶん種族値メーカー</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><h1>じぶん種族値メーカー</h1><p>自分や友達を、モンスターふうの能力カードにします。</p></header>
+<main>
+<form id="form" autocomplete="off">
+  <fieldset id="people"><legend>保存した人</legend><div id="roster"></div></fieldset>
+  <fieldset><legend>プロフィール</legend>
+    <div class="two"><label>名前<input id="name" maxlength="12" placeholder="12文字まで"></label><label>分類<input id="kind" maxlength="14" placeholder="例：ねぼすけ"></label></div>
+    <label>ひとこと説明<textarea id="memo" maxlength="80" rows="2" placeholder="例：夜になると元気が出る。朝はだれが呼んでも起きない。"></textarea></label>
+    <div class="row"><label class="btn">写真を選ぶ<input id="photo" type="file" accept="image/*"></label><button type="button" id="nophoto">写真を外す</button></div>
+    <p class="hint">写真はこの端末の中だけで使い、どこにも送りません。</p>
+  </fieldset>
+  <fieldset><legend>タイプ</legend>
+    <div class="two"><label>タイプ1<select id="type1"></select></label><label>タイプ2<select id="type2"></select></label></div>
+  </fieldset>
+  <fieldset><legend>種族値</legend>
+    <div class="total"><strong>合計 <span id="sum"></span></strong><label>合計の上限<select id="limit"><option value="0">なし</option><option value="400">400</option><option value="500">500</option><option value="600">600</option></select></label></div>
+    <div id="stats"></div>
+    <button type="button" id="random">種族値をランダムにする</button>
+  </fieldset>
+  <fieldset id="abilities"><legend>特性</legend></fieldset>
+  <fieldset id="moves"><legend>技</legend></fieldset>
+</form>
+<section id="out">
+  <canvas id="card" width="900" height="1460" role="img" aria-label="できあがったカード"></canvas>
+  <div class="actions"><button type="button" class="main" id="png">画像で保存</button><button type="button" id="text">文章でコピー</button><button type="button" id="link">リンクをコピー</button><button type="button" id="save">この端末に保存</button></div>
+  <p class="hint">リンクには名前と能力が入ります。写真は入りません。</p>
+</section>
+</main>
+<dialog id="picker" aria-labelledby="ptitle">
+  <div class="phead"><h2 id="ptitle"></h2><button type="button" id="pclose">閉じる</button></div>
+  <input id="pq" type="search" placeholder="名前や効果で検索" aria-label="名前や効果で検索" autocomplete="off">
+  <div id="ptypes" role="group" aria-label="タイプでしぼる"></div>
+  <p id="pcount" class="hint" role="status"></p>
+  <ul id="plist"></ul>
+  <button type="button" id="pown">自分で作る</button>
+</dialog>
+<footer>友達どうしで遊ぶための非公式ツールです。ポケモンの公式とは関係ありません。</footer>
+<div id="toast" role="status" aria-live="polite"></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

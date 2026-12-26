@@ -1,0 +1,28 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>maker</title></head><body><pre id="out">running</pre><iframe id="f" src="maker/" style="width:1100px;height:900px"></iframe>
+<script type="module">
+import { effect, matchups, plain, MOVES, TYPES, ABILITIES } from './maker/data.js';
+let n = 0; const bad = [], ok = (v, t) => { n++; if (!v) bad.push(t); };
+try {
+ok(Object.keys(TYPES).length === 18, '18タイプ');
+for (const [a, d, e] of [['でんき', ['みず', 'ひこう'], 4], ['じめん', ['ひこう'], 0], ['こおり', ['ドラゴン', 'じめん'], 4], ['ほのお', ['みず', 'ドラゴン'], .25], ['かくとう', ['ゴースト'], 0], ['フェアリー', ['ドラゴン', 'あく'], 4], ['ノーマル', ['ノーマル'], 1], ['どく', ['はがね'], 0], ['くさ', ['みず', 'じめん'], 4], ['むし', ['エスパー', 'あく'], 4]]) ok(effect(a, d) === e, `${a}→${d}`);
+// 本家の表の数え上げ: 2倍51、半減61、無効8
+const c = { 2: 0, .5: 0, 0: 0, 1: 0 }; for (const a in TYPES) for (const d in TYPES) c[effect(a, [d])]++; ok(c[2] === 51 && c[.5] === 61 && c[0] === 8, '相性表の数 ' + JSON.stringify(c));
+const l = Object.values(ABILITIES).flat(); ok(new Set(l.map(a => a[0])).size === l.length && l.every(a => a[0].length <= 14 && a[1]?.length <= 44), '特性の形');
+const w = document.getElementById('f').contentWindow; for (let i = 0; i < 50 && !w.document.querySelector('#sum')?.textContent; i++) await new Promise(r => setTimeout(r, 100));
+const M = await w.eval(`import('${new URL('maker/app.js', location)}')`), q = i => w.document.getElementById(i), set = (i, v, e) => { q(i).value = v; q(i).dispatchEvent(new w.Event(e, { bubbles: true })); };
+set('name', 'てすと', 'input'); set('type1', 'みず', 'change'); set('type2', 'ひこう', 'change'); set('n1', 999, 'change'); ok(q('n1').value === '255', '最大255'); set('n2', -5, 'change'); ok(q('n2').value === '1', '最小1');
+set('limit', 500, 'change'); ok(q('sum').textContent.startsWith('500') || parseInt(q('sum').textContent) <= 500, '上限'); set('r0', 255, 'input'); ok(parseInt(q('sum').textContent) <= 500, '上限を超えない');
+for (let i = 0; i < 200; i++) { q('random').click(); if (parseInt(q('sum').textContent) !== 500) { ok(false, 'ランダム合計'); break; } }
+ok(new Set(MOVES.map(m => m[0])).size === MOVES.length && MOVES.every(m => m[0].length <= 14 && (m[2] === '変') === !m[3]), '技の形'); ok(Object.keys(TYPES).every(t => MOVES.filter(m => m[1] === t).length >= 10), '技の数');
+const names = () => [...q('plist').querySelectorAll('b')].map(b => b.textContent), type = t => [...q('ptypes').children].find(b => b.dataset.type === t).click();
+q('m0').click(); ok(q('picker').open && names().length === MOVES.length, '技を開く'); set('pq', 'ﾎﾞﾙﾄ', 'input'); ok(names().includes('10まんボルト') && names()[0] === 'ボルトチェンジ', 'カナ検索'); set('pq', 'ぱんち', 'input'); ok(names().includes('かみなりパンチ'), 'かな検索'); type('こおり'); ok(names().join() === 'れいとうパンチ', 'タイプと文字'); q('plist').querySelector('button').click(); ok(!q('picker').open && M.asText().includes('れいとうパンチ（こおり・物理・威力75）'), '技を選ぶ');
+q('m1').click(); set('pq', 'れいとうぱんち', 'input'); q('plist').querySelector('button').click(); ok(q('picker').open, '同じ技は不可'); set('pq', 'ひみつの技', 'input'); type('あく'); ok(!names().length, '0件'); q('pown').click(); ok(q('mn1').value === 'ひみつの技' && q('mt1').value === 'あく', '自作の技'); set('mc1', '変', 'input'); ok(M.asText().includes('ひみつの技（あく・変化）'), '自作の技の文章');
+q('a0').click(); set('pq', 'イカク', 'input'); ok(names()[0] === 'いかく', '特性検索'); ok(q('ptypes').hidden, '特性にタイプ欄なし'); set('pq', 'すばやさが上がる', 'input'); ok(names().includes('かそく') || names().includes('すいすい'), '効果で検索'); q('pclose').click();
+q('a1').click(); q('pown').click(); set('an1', 'じさく', 'input'); set('ae1', 'こうか', 'input'); const t = M.asText(); ok(t.includes('でんき(4倍)') && t.includes('じさく（こうか）') && t.includes('合計 500'), '文章');
+const d = { name: '絵文字😀', stats: [1, 2, 3, 4, 5, 6] }; ok(JSON.stringify(M.decode(M.encode(d))) === JSON.stringify(d), 'リンク往復');
+const x = M.tidy({ types: ['__proto__', 'ほのお'], stats: ['a', 9e9], abilities: 5, moves: [['x', 'constructor', 'z', {}], 3], photo: 'http://x', name: {} }); ok(x.types[0] === 'ノーマル' && x.stats[1] === 255 && x.stats[0] === 1 && !x.photo && x.name === '' && x.moves.length === 4 && x.moves[0][1] === 'ノーマル', '変なリンク');
+const b = await new Promise(r => q('card').toBlob(r)); ok(b.size > 20000, '画像'); 
+let most = 0; for (const a in TYPES) for (const d in TYPES) if (a !== d) most = Math.max(most, matchups([a, d]).resist.length, matchups([a, d]).weak.length);
+out.textContent = `${n}件中 失敗${bad.length}件 ${bad.join('、')} 最多の行${most} 技${MOVES.length} 特性${l.length} RESULT\n${t}`;
+} catch (e) { out.textContent = 'FAIL ' + e.stack; }
+</script></body></html>
