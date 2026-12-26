@@ -29,7 +29,7 @@ ok(M([1, 2, 3]) === 0, 'ずれ0'); ok(M([3, 1, 2]) === 1, 'ずれ1'); ok(M([3, 2
 // 切断
 { const s = setup(3); R.act(s, id(s, 0), { t: 'start' }); R.setOnline(s, id(s, 2), false); ok(!R.act(s, id(s, 0), { t: 'dropGone' }) && s.cards.length === 2, 'カードを抜く');
   R.join(s, 'k2', '人2'); placeAll(s); sort(s); ok(R.act(s, id(s, 2), { t: 'ready', v: true, line: s.line.join() }), '戻った人は次から'); okAll(s); ok(s.phase === 'result' && !s.result.misses.length, 'めくれる');
-  R.act(s, id(s, 1), { t: 'next', round: 1 }); R.act(s, id(s, 2), { t: 'next', round: 1 }); ok(s.round === 2 && s.phase === 'play', '同時に押しても1回'); ok(s.cards.filter(c => c.owner === id(s, 2)).length === 2, '次から参加'); }
+  R.act(s, id(s, 1), { t: 'next', round: 1 }); R.act(s, id(s, 2), { t: 'next', round: 1 }); ok(s.round === 2 && s.phase === 'play', '同時に押しても1回'); ok(s.cards.filter(c => c.owner === id(s, 2)).length === 1, '次から参加'); }
 // 自分たちのお題
 { const s = setup(2); R.act(s, id(s, 1), { t: 'addTopic', text: '自作' }); ok(R.act(s, id(s, 1), { t: 'addTopic', text: '自作' }), '重複お題'); R.act(s, id(s, 0), { t: 'start' }); ok(s.topic.text === '自作', '自作を先に'); R.act(s, id(s, 0), { t: 'changeTopic' }); ok(s.topic.text !== '自作', 'お題変更'); }
 // お題を自分たちで決める
@@ -37,12 +37,12 @@ ok(M([1, 2, 3]) === 0, 'ずれ0'); ok(M([3, 1, 2]) === 1, 'ずれ1'); ok(M([3, 2
   ok(s.phase === 'topic' && !s.cards.length && s.chooser === id(s, 0), 'お題決めから始まる'); ok(T(1, { text: 'a' }), '番でない人は不可'); ok(T(0, { text: ' ' }), '空のお題'); ok(!T(0, { text: '海', low: '浅い' }) && s.phase === 'play' && s.topic.text === '海' && s.topic.high === 'とてもあてはまる' && s.cards.length === 3, 'お題を書く');
   R.act(s, id(s, 0), { t: 'changeTopic', text: '山' }); ok(s.topic.text === '山', '書き直し'); ok(R.act(s, id(s, 1), { t: 'changeTopic', text: '川' }), '書き直しはホストだけ');
   placeAll(s); sort(s); okAll(s); R.act(s, id(s, 1), { t: 'next', round: 1 }); ok(s.phase === 'topic' && s.chooser === id(s, 1), '次の人の番'); ok(T(2, { text: 'a' }), '番でない人は不可2');
-  R.setOnline(s, id(s, 1), false); ok(!T(2, { text: '空' }) && s.cards.length === 6, '切断中ならだれでも'); }
+  R.setOnline(s, id(s, 1), false); ok(!T(2, { text: '空' }) && s.cards.length === 2, '切断中ならだれでも'); }
 { const s = setup(2); R.act(s, id(s, 0), { t: 'settings', topic: 'self' }); R.act(s, id(s, 0), { t: 'start' }); R.act(s, id(s, 0), { t: 'setTopic', round: 1, random: true }); ok(s.phase === 'play' && s.topic.text, 'おまかせ'); }
 // 通しで何度も遊ぶ
 let win = 0, lose = 0;
 for (let k = 0; k < 600; k++) { const s = setup(2 + k % 5); R.act(s, id(s, 0), { t: 'settings', rounds: 1 + k % 5, lives: k % 8 }); R.act(s, id(s, 0), { t: 'start' });
-  for (let g = 0; g < 9 && s.phase !== 'lobby'; g++) { ok(new Set(s.cards.map(c => c.num)).size === s.cards.length, '数字の重複'); placeAll(s); sort(s, k % 2 ? 1 : -1); okAll(s); ok(s.phase === 'result', '進まない'); ok(s.lives >= 0 && s.lives <= s.maxLives, 'ハート範囲'); if (s.result.final === 'win') win++; if (s.result.final === 'lose') lose++; R.act(s, id(s, 1), { t: 'next', round: s.round }); }
+  for (let g = 0; g < 9 && s.phase !== 'lobby'; g++) { ok(new Set(s.cards.map(c => c.num)).size === s.cards.length, '数字の重複'); placeAll(s); sort(s, k % 2 ? 1 : -1); okAll(s); ok(s.phase === 'result', '進まない'); ok(s.cards.length === s.players.length, 'いつも1人1枚'); ok(s.lives >= 0 && s.lives <= s.maxLives, 'ハート範囲'); if (s.result.final === 'win') win++; if (s.result.final === 'lose') lose++; R.act(s, id(s, 1), { t: 'next', round: s.round }); }
   ok(s.phase === 'lobby', '終わらない'); }
 ok(win + lose === 600 && win && lose, '勝敗');
 { const s = setup(2); for (const m of [null, 1, {}, { t: 'move' }, { t: 'clue', card: {} }, { t: 'ready', v: true }, { t: '__proto__' }]) ok(typeof R.act(s, id(s, 0), m) === 'string', '変な入力'); }

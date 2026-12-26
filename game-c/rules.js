@@ -48,7 +48,6 @@ export function setOnline(s, id, online) {
   if (p) p.online = online;
 }
 
-export const cardsEach = (round, players) => Math.min(round + (players === 2 ? 1 : 0), 3);
 export const autoLives = n => (n <= 3 ? 3 : n === 4 ? 4 : 5);
 
 function pickTopic(s, rnd) {
@@ -80,9 +79,8 @@ function startRound(s, rnd) {
 function deal(s, rnd) {
   const on = s.players.filter(p => p.online);
   s.phase = 'play';
-  const each = cardsEach(s.round, on.length);
   const nums = shuffle(Array.from({ length: 100 }, (_, i) => i + 1), rnd);
-  s.cards = on.flatMap(p => Array.from({ length: each }, (_, i) => ({ id: `r${s.round}${p.id}c${i}`, owner: p.id, num: nums.pop(), clue: '' })));
+  s.cards = on.map(p => ({ id: `r${s.round}${p.id}`, owner: p.id, num: nums.pop(), clue: '' })); // いつも1人1枚
 }
 
 // 並びの中で、正しい順に残せる一番多い枚数を求め、残りを「ずれ」とする

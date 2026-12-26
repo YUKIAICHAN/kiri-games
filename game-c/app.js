@@ -1,6 +1,6 @@
 // 「ざむイト」の画面と通信。部屋を作った人の画面が state を持つ。
 import { hostRoom, joinRoom, normalizeCode } from '../shared/net.js';
-import { newGame, join, act, viewFor, setOnline, cardsEach, autoLives, MAX_PLAYERS, MIN_PLAYERS } from './rules.js';
+import { newGame, join, act, viewFor, setOnline, autoLives, MAX_PLAYERS, MIN_PLAYERS } from './rules.js';
 
 const PREFIX = 'kiri-c-';
 const PING = 5000, HOST_LOST = 16000, GUEST_LOST = 25000;
@@ -271,7 +271,7 @@ function renderTable(v) {
   const gone = play.filter(p => !p.online), ok = v.ready.includes(v.me);
   const stuck = ok && play.every(p => !p.online || v.ready.includes(p.id));
   put('foot', `<ul class="state">${play.map(p => { const n = v.cards.filter(c => c.owner === p.id && !v.line.includes(c.id)).length;
-      return `<li class="${p.online ? '' : 'off'}">${tag(p)}<small>${!p.online ? '切断中' : n ? `あと${n}枚` : v.ready.includes(p.id) ? 'OK ✓' : '相談中'}</small></li>`; }).join('')}</ul>
+      return `<li class="${p.online ? '' : 'off'}">${tag(p)}<small>${!p.online ? '切断中' : n ? '考え中' : v.ready.includes(p.id) ? 'OK ✓' : '相談中'}</small></li>`; }).join('')}</ul>
     ${mine.length ? left ? `<button class="main" disabled>あと${left}枚出ると、めくれます</button>`
       : stuck ? '<button class="main" data-do="ready">切断中の人を待たずにめくる</button>'
       : `<button class="${ok ? 'sub' : 'main'}" data-do="${ok ? 'unready' : 'ready'}">${ok ? 'OKを取り消す' : 'この並びでOK'}</button><p class="fine center">全員がOKを押すと、一斉にめくります</p>` : ''}
@@ -284,7 +284,7 @@ function resultHtml(v) {
   const title = r.final === 'win' ? 'クリア！' : r.final === 'lose' ? 'ハートがなくなりました' : n ? `${n}枚ずれていました` : 'ぴったり！';
   const change = n ? `ずれ${n}枚で、ハートが${r.before - r.after}個減りました。` : r.after > r.before ? '全部正しい順です。ハートが1個戻りました。' : '全部正しい順です。';
   return `<div class="result ${r.final || (n ? 'bad' : 'good')}"><h3>${title}</h3><p>${change}</p>
-    ${r.final ? `<ul>${v.history.map((h, i) => `<li>${i + 1}回目「${esc(h.topic)}」　${h.misses ? `ずれ${h.misses}枚` : 'ぴったり'}（${h.cards}枚）</li>`).join('')}</ul>` : `<p class="fine">次は1人${cardsEach(v.round + 1, v.players.filter(p => p.online).length)}枚です。</p>`}
+    ${r.final ? `<ul>${v.history.map((h, i) => `<li>${i + 1}回目「${esc(h.topic)}」　${h.misses ? `ずれ${h.misses}枚` : 'ぴったり'}（${h.cards}枚）</li>`).join('')}</ul>` : ''}
     <button class="main" data-do="next">${r.final ? '部屋に戻る' : '次の回へ'}</button></div>`;
 }
 

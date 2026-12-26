@@ -31,7 +31,7 @@ const open = i => new Promise(r => { const f = document.createElement('iframe');
     for (const w of W.slice(0, 5)) while (q(w, '.hand')) { const f = q(w, '.hand'), n = w.document.querySelectorAll('.hand').length; f.querySelector('input').value = '例え' + f.querySelector('.num').textContent; f.requestSubmit(); await until('出す', () => w.document.querySelectorAll('.hand').length < n); }
     if (W[5].document.querySelector('.hand input') !== other || other.value !== '書きかけ') throw new Error('書きかけが消えた');
     while (q(W[5], '.hand')) { const f = q(W[5], '.hand'), n = W[5].document.querySelectorAll('.hand').length; f.querySelector('input').value = '例え' + f.querySelector('.num').textContent; f.requestSubmit(); await until('出す', () => W[5].document.querySelectorAll('.hand').length < n); }
-    await until('全部', () => W.every(w => V(w).line.length === 6 * round));
+    await until('全部', () => W.every(w => V(w).line.length === 6));
     // 本当の順に、画面の「押す→置く」で動かす
     const num = Object.fromEntries(W[0].__m.host.state.cards.map(c => [c.id, c.num])); const want = Object.keys(num).sort((a, b) => num[a] - num[b]); if (round === 2) [want[0], want[1]] = [want[1], want[0]];
     for (const [k, c] of want.entries()) { const w = W[k % N]; const at = V(W[0]).line.indexOf(c); if (at === V(W[0]).line.length - 1) continue; w.__m.ui.picked = null; q(w, `[data-id="${c}"]`).click(); if (w.__m.ui.picked !== c) q(w, `[data-id="${c}"]`).click(); q(w, '[data-do=slot][data-before=""]').click(); await until('動かす', () => W.every(x => V(x).line.at(-1) === c)); }
