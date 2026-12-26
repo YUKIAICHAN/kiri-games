@@ -10,7 +10,7 @@ for (const [a, d, e] of [['でんき', ['みず', 'ひこう'], 4], ['じめん'
 const c = { 2: 0, .5: 0, 0: 0, 1: 0 }; for (const a in TYPES) for (const d in TYPES) c[effect(a, [d])]++; ok(c[2] === 51 && c[.5] === 61 && c[0] === 8, '相性表の数 ' + JSON.stringify(c));
 const l = ABILITIES; ok(new Set(l.map(a => a[0])).size === l.length && l.every(a => a[0].length <= 14 && a[1]?.length <= 44), '特性の形');
 const w = document.getElementById('f').contentWindow; for (let i = 0; i < 50 && !w.document.querySelector('#sum')?.textContent; i++) await new Promise(r => setTimeout(r, 100));
-const M = await w.eval(`import('${new URL('maker/app.js', location)}')`), q = i => w.document.getElementById(i), set = (i, v, e) => { q(i).value = v; q(i).dispatchEvent(new w.Event(e, { bubbles: true })); };
+const M = await w.eval(`import('${w.document.querySelector('script[type=module]').src}')`), q = i => w.document.getElementById(i), set = (i, v, e) => { q(i).value = v; q(i).dispatchEvent(new w.Event(e, { bubbles: true })); };
 set('name', 'てすと', 'input'); set('type1', 'みず', 'change'); set('type2', 'ひこう', 'change'); set('n1', 999, 'change'); ok(q('n1').value === '255', '最大255'); set('n2', -5, 'change'); ok(q('n2').value === '1', '最小1');
 set('limit', 500, 'change'); ok(q('sum').textContent.startsWith('500') || parseInt(q('sum').textContent) <= 500, '上限'); set('r0', 255, 'input'); ok(parseInt(q('sum').textContent) <= 500, '上限を超えない');
 for (let i = 0; i < 200; i++) { q('random').click(); if (parseInt(q('sum').textContent) !== 500) { ok(false, 'ランダム合計'); break; } }

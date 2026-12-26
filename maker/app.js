@@ -1,5 +1,6 @@
-import { STATS, TYPES, ABILITIES, CLASSES, plain, matchups } from './data.js';
-import { MOVES } from './moves.js';
+// 公開し直すときは、?v= の数字を index.html とここで一緒に上げる（古い画面が残らないように）
+import { STATS, TYPES, ABILITIES, CLASSES, plain, matchups } from './data.js?v=3';
+import { MOVES } from './moves.js?v=3';
 const $ = id => document.getElementById(id);
 const FONT = '"BIZ UDPGothic","Hiragino Sans","Yu Gothic UI",system-ui,sans-serif';
 const SLOTS = ['特性']; // 特性は1人1つ
