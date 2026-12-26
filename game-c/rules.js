@@ -1,4 +1,4 @@
-// 「百のものさし」のルール。画面や通信のことは知らない。
+// 「ざむイト」のルール。画面や通信のことは知らない。
 // state はホストだけが持ち、各プレイヤーには viewFor の結果（自分の数字だけ見える）を送る。
 import { TOPICS } from './topics.js';
 
@@ -13,7 +13,7 @@ function shuffle(a, rnd) {
 }
 
 export function newGame() {
-  return { phase: 'lobby', players: [], hostId: null, nextId: 1, settings: { rounds: 3, lives: 0 },
+  return { phase: 'lobby', players: [], hostId: null, nextId: 1, settings: { rounds: 3, lives: 0, topic: 'auto' }, chooser: null,
     custom: [], used: [], round: 0, lives: 0, maxLives: 0, topic: null, cards: [], line: [], ready: [], result: null, history: [] };
 }
 
@@ -61,15 +61,28 @@ function pickTopic(s, rnd) {
   return pickTopic(s, rnd);
 }
 
+function readTopic(m) {
+  const text = clean(m.text, 40);
+  return text ? { text, low: clean(m.low, 16) || 'あてはまらない', high: clean(m.high, 16) || 'とてもあてはまる' } : null;
+}
+function useTopic(s, t) { s.topic = t; if (!s.used.includes(t.text)) s.used.push(t.text); }
+
 function startRound(s, rnd) {
-  const on = s.players.filter(p => p.online);
   s.round++;
+  Object.assign(s, { cards: [], line: [], ready: [], result: null, topic: null, chooser: null });
+  if (s.settings.topic === 'self') { // 順番に1人がお題を決める。数字はその後で配る
+    const on = s.players.filter(p => p.online);
+    s.chooser = on[(s.round - 1) % on.length].id;
+    s.phase = 'topic';
+  } else { s.topic = pickTopic(s, rnd); deal(s, rnd); }
+}
+
+function deal(s, rnd) {
+  const on = s.players.filter(p => p.online);
   s.phase = 'play';
-  s.topic = pickTopic(s, rnd);
   const each = cardsEach(s.round, on.length);
   const nums = shuffle(Array.from({ length: 100 }, (_, i) => i + 1), rnd);
   s.cards = on.flatMap(p => Array.from({ length: each }, (_, i) => ({ id: `r${s.round}${p.id}c${i}`, owner: p.id, num: nums.pop(), clue: '' })));
-  s.line = []; s.ready = []; s.result = null;
 }
 
 // 並びの中で、正しい順に残せる一番多い枚数を求め、残りを「ずれ」とする
@@ -109,11 +122,12 @@ export function act(s, id, m, rnd = Math.random) {
       if (!isHost || s.phase !== 'lobby') return '今は変えられません';
       if ([1, 2, 3, 4, 5].includes(m.rounds)) s.settings.rounds = m.rounds;
       if ([0, 1, 2, 3, 4, 5, 6, 7].includes(m.lives)) s.settings.lives = m.lives;
+      if (['auto', 'self'].includes(m.topic)) s.settings.topic = m.topic;
       return null;
     }
     case 'addTopic': {
-      const t = { text: clean(m.text, 40), low: clean(m.low, 16) || '小さい', high: clean(m.high, 16) || '大きい' };
-      if (!t.text) return 'お題を書いてください';
+      const t = readTopic(m);
+      if (!t) return 'お題を書いてください';
       if (s.custom.length >= 100) return 'お題は100個までです';
       if (s.custom.some(c => c.text === t.text)) return '同じお題があります';
       s.custom.push(t);
@@ -132,9 +146,23 @@ export function act(s, id, m, rnd = Math.random) {
       startRound(s, rnd);
       return null;
     }
+    case 'setTopic': {
+      // 決める人が切断中なら、だれでも決められる
+      const chooser = s.players.find(p => p.id === s.chooser);
+      if (s.phase !== 'topic' || m.round !== s.round) return null;
+      if (id !== s.chooser && !isHost && chooser?.online) return '今回お題を決めるのは別の人です';
+      if (s.players.filter(p => p.online).length < MIN_PLAYERS) return `${MIN_PLAYERS}人そろうまで待ってください`;
+      const t = m.random ? pickTopic(s, rnd) : readTopic(m);
+      if (!t) return 'お題を書いてください';
+      if (!m.random) useTopic(s, t);
+      s.topic = t; deal(s, rnd);
+      return null;
+    }
     case 'changeTopic':
+      // text があれば書いたお題、無ければ用意したお題から選ぶ
       if (!isHost || s.phase !== 'play') return '今は変えられません';
-      s.topic = pickTopic(s, rnd);
+      if (m.text !== undefined) { const t = readTopic(m); if (!t) return 'お題を書いてください'; useTopic(s, t); }
+      else s.topic = pickTopic(s, rnd);
       s.cards.forEach(c => { c.clue = ''; });
       s.line = []; s.ready = [];
       return null;
@@ -199,7 +227,7 @@ export function viewFor(s, id) {
   return {
     me: id, hostId: s.hostId, phase: s.phase, round: s.round, rounds: s.settings.rounds, settings: s.settings,
     lives: s.lives, maxLives: s.maxLives, topic: s.topic, line: s.line, ready: s.ready, result: s.result, history: s.history,
-    custom: s.custom,
+    custom: s.custom, chooser: s.chooser, unused: s.custom.filter(t => !s.used.includes(t.text)),
     players: s.players.map(p => ({ id: p.id, name: p.name, online: p.online, color: p.color })),
     cards: s.cards.map(c => ({ id: c.id, owner: c.owner, clue: c.clue, num: open || c.owner === id ? c.num : null })),
   };

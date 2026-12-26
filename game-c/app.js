@@ -1,4 +1,4 @@
-// 「百のものさし」の画面と通信。部屋を作った人の画面が state を持つ。
+// 「ざむイト」の画面と通信。部屋を作った人の画面が state を持つ。
 import { hostRoom, joinRoom, normalizeCode } from '../shared/net.js';
 import { newGame, join, act, viewFor, setOnline, cardsEach, autoLives, MAX_PLAYERS, MIN_PLAYERS } from './rules.js';
 
@@ -144,7 +144,7 @@ let revealTimer = 0;
 function setView(v) {
   const old = ui.view;
   ui.view = v;
-  if (v.phase !== 'play' || old?.round !== v.round) { ui.picked = null; ui.editing = null; }
+  if (v.phase !== 'play' || old?.round !== v.round) { ui.picked = null; ui.editing = null; ui.rewrite = false; }
   if (ui.picked && !v.line.includes(ui.picked)) ui.picked = null;
   const key = v.phase === 'result' ? 'r' + v.round : '';
   if (key !== ui.revealKey) {
@@ -173,7 +173,7 @@ function render() {
   }
   setFrame('room', `<div id="lost"></div><header id="head"></header><section id="main"></section><section id="line"></section><section id="mine"></section><section id="foot"></section><section id="topics"></section>`);
   put('lost', ui.lost ? '<p class="lost">接続が切れました。自動でつなぎ直しています…</p>' : '');
-  if (v.phase === 'lobby') renderLobby(v); else renderTable(v);
+  if (v.phase === 'lobby') renderLobby(v); else if (v.phase === 'topic') renderTopic(v); else renderTable(v);
 }
 
 function renderHome() {
@@ -181,7 +181,7 @@ function renderHome() {
   const saved = local.get('host');
   const resume = saved && Date.now() - saved.at < 6 * 3600e3 && !code;
   setFrame('home', `<div class="home">
-    <h1><span>百</span>のものさし</h1>
+    <h1>ざむ<span>イト</span></h1>
     <p class="lead">自分の数字を、お題に合う「例え」だけで伝える。<br>みんなで小さい順に並べられたら成功。</p>
     <label>あなたの名前<input id="name" maxlength="10" autocomplete="nickname" placeholder="10文字まで"></label>
     <div id="homeBtns"></div>
@@ -205,8 +205,9 @@ function renderLobby(v) {
      ${isHost && p.id !== v.me ? `<button class="link" data-do="kick" data-id="${p.id}">外す</button>` : ''}</li>`).join('')}</ul>`);
   const opt = (list, val) => list.map(([x, t]) => `<option value="${x}" ${x === val ? 'selected' : ''}>${t}</option>`).join('');
   put('line', isHost ? `<div class="sets"><label>回数<select id="rounds">${opt([1, 2, 3, 4, 5].map(n => [n, n + '回']), v.settings.rounds)}</select></label>
-    <label>ハート<select id="lives">${opt([[0, `おまかせ（${autoLives(on)}個）`], ...[1, 2, 3, 4, 5, 6, 7].map(n => [n, n + '個'])], v.settings.lives)}</select></label></div>`
-    : `<p class="fine">${v.settings.rounds}回勝負・ハート${v.settings.lives || autoLives(on)}個</p>`);
+    <label>ハート<select id="lives">${opt([[0, `おまかせ（${autoLives(on)}個）`], ...[1, 2, 3, 4, 5, 6, 7].map(n => [n, n + '個'])], v.settings.lives)}</select></label>
+    <label class="wide">お題の決め方<select id="topicMode">${opt([['auto', '自動で出す'], ['self', '自分たちで決める（毎回、順番に1人が書く）']], v.settings.topic)}</select></label></div>`
+    : `<p class="fine">${v.settings.rounds}回勝負・ハート${v.settings.lives || autoLives(on)}個・お題は${v.settings.topic === 'self' ? '自分たちで決める' : '自動'}</p>`);
   put('mine', '');
   put('foot', isHost ? `<button class="main" data-do="start" ${on < MIN_PLAYERS ? 'disabled' : ''}>${on < MIN_PLAYERS ? 'あと1人で始められます' : `${on}人で始める`}</button><p class="fine">この画面を閉じるとゲームが止まります。PCで開いておくと安心です。</p>`
     : '<p class="busy">部屋を作った人が始めるのを待っています…</p><button class="link" data-do="leave">部屋を出る</button>');
@@ -214,7 +215,25 @@ function renderLobby(v) {
     <input id="ttext" maxlength="40" placeholder="例：このメンバーで行きたい場所" aria-label="お題">
     <div class="ends"><input id="tlow" maxlength="16" placeholder="1に近いほど…" aria-label="1に近いほど"><input id="thigh" maxlength="16" placeholder="100に近いほど…" aria-label="100に近いほど"></div>
     <button class="sub">足す</button></form><ul id="tlist"></ul>`; }
-  put('tlist', v.custom.map(t => `<li><span>${esc(t.text)}<small>${esc(t.low)} → ${esc(t.high)}</small></span><button class="link" data-do="delTopic" data-text="${esc(t.text)}">消す</button></li>`).join('') || '<li class="fine">足したお題は先に使われます。無くても、用意したお題110個で遊べます。</li>');
+  put('tlist', v.custom.map(t => `<li><span>${esc(t.text)}<small>${esc(t.low)} → ${esc(t.high)}</small></span><button class="link" data-do="delTopic" data-text="${esc(t.text)}">消す</button></li>`).join('') || '<li class="fine">ここで足したお題は先に使われます。無くても、用意したお題110個で遊べます。</li>');
+}
+
+// お題を書く欄。始める前のお題決めと、ゲーム中の書き直しで使う
+const topicForm = (id, label) => `<form id="${id}" class="write"><input id="ntext" maxlength="40" autocomplete="off" placeholder="例：このメンバーで行きたい場所" aria-label="お題">
+  <div class="ends"><input id="nlow" maxlength="16" autocomplete="off" placeholder="1に近いほど…" aria-label="1に近いほど"><input id="nhigh" maxlength="16" autocomplete="off" placeholder="100に近いほど…" aria-label="100に近いほど"></div>
+  <button class="main">${label}</button></form>`;
+const clearTopics = () => { if ($('#tform')) { $('#topics').innerHTML = ''; last.delete($('#topics')); } };
+
+function renderTopic(v) {
+  clearTopics();
+  const c = who(v, v.chooser), isHost = v.me === v.hostId, mine = v.me === v.chooser, can = mine || !c.online;
+  put('head', `<h2>${v.round}<small> / ${v.rounds}回目</small></h2>${hearts(v.lives, v.maxLives)}`);
+  put('main', can ? `<h3 class="big">${mine ? 'あなたがお題を決める番です' : `${esc(c.name)}さんが切断中です。だれでもお題を決められます`}</h3><p class="fine">決めると、全員に数字が配られます。</p>${topicForm('nform', 'このお題で始める')}`
+    : `<p class="busy">${tag(c)} がお題を考えています…</p>`);
+  put('line', can && v.unused.length ? `<h3>足しておいたお題から選ぶ</h3><div class="stock">${v.unused.map((t, i) => `<button class="sub" data-do="stock" data-i="${i}">${esc(t.text)}</button>`).join('')}</div>` : '');
+  put('mine', '');
+  put('foot', `${can || isHost ? '<button class="sub" data-do="randomTopic">用意したお題にまかせる</button>' : ''}
+    ${isHost ? '<button class="link" data-do="toLobby">中止して部屋に戻る</button>' : '<button class="link" data-do="leave">部屋を出る</button>'}`);
 }
 
 function renderTable(v) {
@@ -222,9 +241,9 @@ function renderTable(v) {
   const done = open && ui.shown >= v.line.length;
   const mine = v.cards.filter(c => c.owner === v.me);
   const livesNow = open && !done ? v.result.before : v.lives;
-  if ($('#tform')) { $('#topics').innerHTML = ''; last.delete($('#topics')); }
+  clearTopics();
   put('head', `<h2>${v.round}<small> / ${v.rounds}回目</small></h2>${hearts(livesNow, v.maxLives)}`);
-  put('main', `<div class="topic"><small>お題</small><strong>${esc(v.topic.text)}</strong>${isHost && !open ? '<button class="link" data-do="changeTopic">別のお題にする</button>' : ''}</div>`);
+  put('main', `<div class="topic"><small>お題</small><strong>${esc(v.topic.text)}</strong>${isHost && !open ? `<div><button class="link" data-do="changeTopic">別のお題にする</button><button class="link" data-do="rewrite">${ui.rewrite ? '書くのをやめる' : '自分で書く'}</button></div>` : ''}</div>${isHost && !open && ui.rewrite ? topicForm('rform', 'このお題に変える') : ''}`);
 
   // ものさし：上が1、下が100
   const slot = before => ui.picked && !open ? `<button class="slot" data-do="slot" data-before="${before}">ここに置く</button>` : '';
@@ -271,6 +290,8 @@ function resultHtml(v) {
 
 // ---- 操作 ----
 const myName = () => { const n = $('#name').value.trim(); if (!n) { toast('名前を入れてください。'); $('#name').focus(); return null; } local.set('name', n); return n; };
+const sureChange = () => !ui.view.line.length || confirm('お題を変えると、出した例えは全部消えます。変えますか？');
+const written = () => ({ text: $('#ntext').value, low: $('#nlow').value, high: $('#nhigh').value });
 const doing = {
   create() { const n = myName(); if (n) { local.set('host', null); openHost(n); } },
   resume() { const n = myName(); if (n) openHost(n, local.get('host')); },
@@ -285,7 +306,10 @@ const doing = {
   start: () => send({ t: 'start' }),
   kick: d => send({ t: 'kick', id: d.id }),
   delTopic: d => send({ t: 'delTopic', text: d.text }),
-  changeTopic: () => { if (!ui.view.line.length || confirm('お題を変えると、出した例えは全部消えます。変えますか？')) send({ t: 'changeTopic' }); },
+  changeTopic: () => { if (sureChange()) { ui.rewrite = false; send({ t: 'changeTopic' }); } },
+  rewrite() { ui.rewrite = !ui.rewrite; render(); $('#ntext')?.focus(); },
+  randomTopic: () => send({ t: 'setTopic', round: ui.view.round, random: true }),
+  stock: d => send({ t: 'setTopic', round: ui.view.round, ...ui.view.unused[+d.i] }),
   toLobby: () => { if (confirm('このゲームを中止して、部屋に戻りますか？')) send({ t: 'toLobby' }); },
   dropGone: () => send({ t: 'dropGone' }),
   pick(d) { ui.picked = ui.picked === d.id ? null : d.id; render(); },
@@ -299,6 +323,7 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-do]'
 document.addEventListener('change', e => {
   if (e.target.id === 'rounds') send({ t: 'settings', rounds: +e.target.value });
   if (e.target.id === 'lives') send({ t: 'settings', lives: +e.target.value });
+  if (e.target.id === 'topicMode') send({ t: 'settings', topic: e.target.value });
 });
 document.addEventListener('submit', e => {
   e.preventDefault();
@@ -306,6 +331,10 @@ document.addEventListener('submit', e => {
     if (!$('#ttext').value.trim()) return toast('お題を書いてください。');
     send({ t: 'addTopic', text: $('#ttext').value, low: $('#tlow').value, high: $('#thigh').value });
     e.target.reset(); $('#ttext').focus();
+  } else if (e.target.id === 'nform' || e.target.id === 'rform') {
+    if (!$('#ntext').value.trim()) return toast('お題を書いてください。');
+    if (e.target.id === 'nform') send({ t: 'setTopic', round: ui.view.round, ...written() });
+    else if (sureChange()) { const w = written(); ui.rewrite = false; send({ t: 'changeTopic', ...w }); }
   } else if (e.target.dataset.card) {
     const id = e.target.dataset.card, clue = e.target.querySelector('input').value.trim();
     if (!clue) return toast('例えを書いてください。');

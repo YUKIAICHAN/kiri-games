@@ -13,8 +13,16 @@ const open = i => new Promise(r => { const f = document.createElement('iframe');
   const code = await until('部屋', () => W[0].__m.ui.code); say('部屋 ' + code);
   await Promise.all(W.slice(1).map(async (w, i) => { q(w, '#name').value = '友達' + (i + 1); q(w, '#code').value = code; q(w, '[data-do=join]').click(); await until('参加' + i, () => V(w)?.phase === 'lobby'); }));
   await until('6人', () => W.every(w => V(w).players.filter(p => p.online).length === N)); say('6人つながった');
-  q(W[0], '[data-do=start]').click(); await until('開始', () => W.every(w => V(w).phase === 'play'));
+  const self = new URLSearchParams(location.search).has('self');
+  if (self) { const m = q(W[0], '#topicMode'); m.value = 'self'; m.dispatchEvent(new W[0].Event('change', { bubbles: true })); q(W[4], '#ttext').value = '取っておいたお題'; q(W[4], '#tform').requestSubmit(); await until('お題が足される', () => W.every(w => V(w).custom.length === 1)); }
+  q(W[0], '[data-do=start]').click();
   for (let round = 1; round <= 3; round++) {
+    if (self) {
+      await until('お題決め' + round, () => W.every(w => V(w).phase === 'topic' && V(w).round === round));
+      const w = W.find(w => V(w).me === V(w).chooser); if (W.filter(w => q(w, '#nform')).length !== 1) throw new Error('書けるのは1人だけのはず');
+      if (round === 2) q(w, '[data-do=stock]').click(); else { q(w, '#ntext').value = '自作' + round; q(w, '#nform').requestSubmit(); }
+      await until('お題が届く', () => W.every(w => V(w).topic?.text === (round === 2 ? '取っておいたお題' : '自作' + round))); say('お題：' + V(W[5]).topic.text);
+    }
     await until('回' + round, () => W.every(w => V(w).phase === 'play' && V(w).round === round));
     if (!W.every(w => V(w).cards.every(c => (c.owner === V(w).me) === (c.num !== null)))) throw new Error('他人の数字が見えた');
     if (round === 1) { const g = W[3].__m.guest, me = V(W[3]).me; g.net.close(); await until('切断が伝わる', () => !V(W[0]).players.find(p => p.id === me).online); say('切断を検知'); g.over(); await until('復帰', () => V(W[0]).players.find(p => p.id === me).online && !W[3].__m.ui.lost && V(W[3]).me === me); say('同じ席に復帰'); }
