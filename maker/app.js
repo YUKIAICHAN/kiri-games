@@ -1,13 +1,15 @@
-import { STATS, TYPES, ABILITIES, MOVES, CLASSES, plain, matchups } from './data.js';
+import { STATS, TYPES, ABILITIES, CLASSES, plain, matchups } from './data.js';
+import { MOVES } from './moves.js';
 const $ = id => document.getElementById(id);
 const FONT = '"BIZ UDPGothic","Hiragino Sans","Yu Gothic UI",system-ui,sans-serif';
-const SLOTS = ['特性1', '特性2', 'かくれ特性'];
-const known = new Map(Object.values(ABILITIES).flat());
+const SLOTS = ['特性']; // 特性は1人1つ
+const known = new Map(ABILITIES);
+const powerText = p => (/^(\d+|変動)$/.test(p) ? '威力' + p : p);
 const clampStat = v => Math.min(255, Math.max(1, Math.round(+v) || 1));
 const text = (v, n) => (typeof v === 'string' ? v : '').replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, n);
 
 const NOMOVES = () => [0, 1, 2, 3].map(() => ['', 'ノーマル', '物', '']);
-const blank = () => ({ name: '', kind: '', memo: '', types: ['ノーマル', ''], stats: [80, 80, 80, 80, 80, 80], limit: 0, abilities: [['マイペース', known.get('マイペース')], ['', ''], ['', '']], moves: NOMOVES(), photo: '' });
+const blank = () => ({ name: '', kind: '', memo: '', types: ['ノーマル', ''], stats: [80, 80, 80, 80, 80, 80], limit: 0, abilities: [['マイペース', known.get('マイペース')]], moves: NOMOVES(), photo: '' });
 // リンクや保存から読んだ値は、形を整えてから使う
 export function tidy(d) {
   const b = blank(); if (!d || typeof d !== 'object') return b;
@@ -15,7 +17,7 @@ export function tidy(d) {
   const t1 = Object.hasOwn(TYPES, t[0]) ? t[0] : 'ノーマル';
   return { name: text(d.name, 12), kind: text(d.kind, 14), memo: text(d.memo, 80), types: [t1, Object.hasOwn(TYPES, t[1]) && t[1] !== t1 ? t[1] : ''],
     stats: STATS.map((_, i) => clampStat(s[i] ?? 80)), limit: [400, 500, 600].includes(d.limit) ? d.limit : 0,
-    abilities: SLOTS.map((_, i) => [text(a[i]?.[0], 14), text(a[i]?.[1], 44)]),
+    abilities: SLOTS.map((_, i) => { const n = text(a[i]?.[0], 14); return [n, known.get(n) ?? text(a[i]?.[1], 44)]; }),
     moves: [0, 1, 2, 3].map(i => { const [n, t, c, p] = Array.isArray(d.moves?.[i]) ? d.moves[i] : []; return [text(n, 14), Object.hasOwn(TYPES, t) ? t : 'ノーマル', Object.hasOwn(CLASSES, c) ? c : '物', c === '変' ? '' : text(p, 4)]; }), photo: typeof d.photo === 'string' && d.photo.startsWith('data:image/') ? d.photo : '' };
 }
 let me = blank(), photoImg = null;
@@ -64,7 +66,6 @@ function label() {
 
 // ---- 検索して選ぶ画面（特性と技で共通） ----
 const pick = { kind: 'a', i: 0, type: '' };
-const allAbilities = Object.values(ABILITIES).flat();
 function openPicker(kind, i) {
   Object.assign(pick, { kind, i, type: '' }); $('pq').value = '';
   $('ptitle').textContent = kind === 'a' ? SLOTS[i] + 'を選ぶ' : `技${i + 1}を選ぶ`;
@@ -78,14 +79,14 @@ function openPicker(kind, i) {
 });
 function results() {
   const q = plain($('pq').value), a = pick.kind === 'a';
-  const l = a ? allAbilities.filter(([n, d]) => plain(n + ' ' + d).includes(q)) : MOVES.filter(m => (!pick.type || m[1] === pick.type) && plain(m[0]).includes(q));
+  const l = a ? ABILITIES.filter(([n, d]) => plain(n + ' ' + d).includes(q)) : MOVES.filter(m => (!pick.type || m[1] === pick.type) && plain(m[0]).includes(q));
   // 名前の先頭が合う物を上に、次に名前に入っている物、最後に効果だけ合う物
   const rank = x => { const at = plain(x[0]).indexOf(q); return at < 0 ? 2 : at ? 1 : 0; }; if (q) l.sort((x, y) => rank(x) - rank(y));
   for (const b of $('ptypes').children) b.setAttribute('aria-pressed', b.dataset.type === pick.type);
   $('pcount').textContent = l.length ? `${l.length}件` : '見つかりません。「自分で作る」で自由に作れます。';
   $('plist').replaceChildren(...l.map(x => {
     const li = document.createElement('li'), b = document.createElement('button'), n = document.createElement('b'), s = document.createElement('small'); b.type = 'button'; n.textContent = x[0];
-    s.textContent = a ? x[1] : `${x[1]}・${CLASSES[x[2]]}${x[3] ? '・' + (/^\d+$/.test(x[3]) ? '威力' + x[3] : x[3]) : ''}`; if (!a) b.style.borderLeft = `10px solid ${TYPES[x[1]]}`;
+    s.textContent = a ? x[1] : `${x[1]}・${CLASSES[x[2]]}${x[3] ? '・' + powerText(x[3]) : ''}`; if (!a) b.style.borderLeft = `10px solid ${TYPES[x[1]]}`;
     b.append(n, s); b.onclick = () => choose(x); li.append(b); return li;
   }));
 }
@@ -197,15 +198,15 @@ function draw() {
   // 下：特性、技、相性
   let y = 790; const line = () => { g.fillStyle = '#b9c2d0'; g.fillRect(60, y - 32, W - 120, 2); };
   line();
-  me.abilities.forEach(([n, d], i) => { if (!n) return; put(SLOTS[i], 60, y + 8, 20, { color: '#4b566a' }); put(n, 180, y + 10, 28, { bold: 1, max: 655 }); if (d) put(d, 180, y + 44, 22, { max: 655 }); y += 80; });
-  y = 1052; line();
+  me.abilities.forEach(([n, d], i) => { if (!n) return; put(SLOTS[i], 60, y + 12, 24, { bold: 1 }); put(n, 140, y + 14, 34, { bold: 1, max: 695 }); if (d) put(d, 140, y + 54, 24, { max: 695 }); });
+  y = 908; line();
   me.moves.forEach(([n, t, k, p], i) => {
     const x = 60 + (i % 2) * 395, by = y - 12 + (i >> 1) * 84; box(x, by, 385, 72, 10, n ? TYPES[t] : '#e6ebf2');
     if (!n) return put('―', x + 192, by + 46, 26, { align: 'center', color: '#7d899c' });
     put(n, x + 16, by + 33, 27, { bold: 1, color: '#fff', max: 353 });
-    put(`${t}　${CLASSES[k]}${p ? '　' + (/^\d+$/.test(p) ? '威力' + p : p) : ''}`, x + 16, by + 60, 20, { color: '#fff', max: 353 });
+    put(`${t}　${CLASSES[k]}${p ? '　' + powerText(p) : ''}`, x + 16, by + 60, 20, { color: '#fff', max: 353 });
   });
-  y = 1246; line();
+  y = 1102; line();
   const m = matchups(me.types), name = { 4: '×4', 2: '×2', 0.5: '½', 0.25: '¼', 0: '' };
   const row = (label, l) => { // 右端まで来たら折り返す
     put(label, 60, y + 23, 22, { bold: 1 }); let x = 140; const s = 19; if (!l.length) put('なし', x, y + 23, 22);
@@ -226,7 +227,7 @@ export const decode = s => JSON.parse(new TextDecoder().decode(Uint8Array.from(a
 export function asText() {
   const m = matchups(me.types), l = a => a.map(([t, e]) => t + (e === 4 ? '(4倍)' : e === 0.25 ? '(1/4)' : '')).join('・') || 'なし';
   return [`【${me.name || '名前'}】${me.kind ? '分類：' + me.kind : ''}`, `タイプ：${me.types.filter(Boolean).join('・')}`, STATS.map((n, i) => `${n} ${me.stats[i]}`).join(' / '), `合計 ${sum()}`,
-    ...me.abilities.flatMap(([n, d], i) => (n ? [`${SLOTS[i]}：${n}${d ? `（${d}）` : ''}`] : [])), ...me.moves.filter(v => v[0]).map(([n, t, k, p]) => `技：${n}（${t}・${CLASSES[k]}${p ? '・' + (/^\d+$/.test(p) ? '威力' + p : p) : ''}）`), `弱点：${l(m.weak)}`, `強い：${l(m.resist)}`, `無効：${l(m.none)}`, ...(me.memo ? [me.memo] : [])].join('\n');
+    ...me.abilities.flatMap(([n, d], i) => (n ? [`${SLOTS[i]}：${n}${d ? `（${d}）` : ''}`] : [])), ...me.moves.filter(v => v[0]).map(([n, t, k, p]) => `技：${n}（${t}・${CLASSES[k]}${p ? '・' + powerText(p) : ''}）`), `弱点：${l(m.weak)}`, `強い：${l(m.resist)}`, `無効：${l(m.none)}`, ...(me.memo ? [me.memo] : [])].join('\n');
 }
 async function copy(t, ok) { try { await navigator.clipboard.writeText(t); toast(ok); } catch { prompt('ここからコピーしてください', t); } }
 $('png').addEventListener('click', () => $('card').toBlob(async b => {
